@@ -1,0 +1,7 @@
+**/.venv
+**/__pycache__
+**/*.db
+**/.env
+**/server_key.pem
+**/.pytest_cache
+android

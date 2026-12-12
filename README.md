@@ -1,0 +1,130 @@
+# CrisisNet
+
+**SOS that works when the mobile network is down.**
+
+During a flood or an earthquake the cell towers fail first. CrisisNet turns ordinary Android phones into an offline mesh:
+
+1. Asha has no signal. She taps **SEND SOS**: urgency, needs, number of people, GPS.
+2. Her phone passes the SOS to any phone nearby over Bluetooth / Wi-Fi (no internet, no SIM). That phone passes it on, and so on.
+3. As soon as **any** phone carrying it gets internet, it becomes a **gateway** and uploads everything it carries.
+4. The rescue **control room** sees the SOS on a live map, ranked by priority, and replies "Boat on the way".
+5. The reply travels back the same way, and Asha's phone shows **Help is coming ✓ Signed by the control room**.
+
+```
+ Asha (offline) ──BLE/Wi-Fi──▶ Ravi (offline) ──▶ Meera (has internet = gateway) ──HTTPS──▶ Server ──WebSocket──▶ Dashboard
+      ▲                                                                                     │
+      └──────────── ACK "Help is coming" goes back through the next gateway sync ◀──────────┘
+```
+
+| part | folder | tech |
+|---|---|---|
+| Android app | [android/](android/) | Kotlin, Jetpack Compose, Google Nearby Connections (BLE + Wi-Fi Direct), Room, WorkManager, Android Keystore |
+| Server | [backend/](backend/) | Python, FastAPI, SQLAlchemy (SQLite or Postgres), WebSocket |
+| Control-room dashboard | [dashboard/](dashboard/) | Plain HTML/JS + Leaflet map, served by the server |
+| Wire format | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) | The one contract both sides follow |
+
+---
+
+## Features
+
+**On the phone**
+- **SOS screen**: urgency (critical / high / medium), needs (medical, trapped, food & water, evacuation, shelter, other), people count, short note, GPS. Works fully offline.
+- **Mesh**: the phone advertises and discovers nearby CrisisNet phones and connects automatically. On connect, the two phones compare lists of message ids and send each other only what the other is missing (gossip). New messages are pushed on to every other neighbour straight away.
+- **Store and forward**: every message is saved in a local database (Room) and carried until it expires (24 h), even across app restarts. A foreground service keeps the mesh running with the screen off.
+- **Gateway**: whenever the phone has internet, it uploads everything it carries (WorkManager; runs on connectivity changes, when something new arrives, and every 15 min). It then downloads ACKs and the control-room key.
+- **Delivery receipts**: once the server has a message, the phones that hear about it mark it "Delivered" and stop uploading it, and the news spreads back through the mesh.
+- **"Help is coming"**: an ACK meant for this phone shows as a big green card and a notification. "I'm safe now" sends a STATUS update back.
+- **Signing**: each SOS is signed with a key kept in the Android Keystore. ACKs signed with a different key than the control room's are dropped, so a fake "help is coming" can't spread.
+- **Mesh screen**: who is nearby, what this phone carries, the gateway state, a live activity log, and **Sync now**. **Settings**: server URL, mesh on/off, **relay-only mode** (makes a phone act offline, for demos).
+
+**On the server**
+- **`POST /sync`**: one batch upload per gateway. Each message is checked on its own: a bad one is rejected with a reason and the rest still go in. The same SOS arriving through 5 phones is stored once, and each new route is recorded as a *sighting*. Re-sending a batch changes nothing.
+- **ACKs back into the mesh**: every gateway gets all live ACKs since its last sync. A cursor based on server time means no gaps and no repeats.
+- **Incidents**: reports within 150 m of each other (within 2 h) are grouped. The dashboard shows a circle, and one click can ACK, dispatch or resolve everyone there.
+- **Triage score 0–100** with readable reasons, e.g. `Critical +50 · Trapped +15 · Medical +15 · 3 people +6 · waiting 40 min +4`. The list can sort by it.
+- **Signature check**: every SOS is shown as ✓ Verified sender, Unsigned, ⚠ Signature invalid (changed on the way) or ⚠ Device key changed. Bad signatures are flagged but never dropped, because a real SOS must never be lost.
+- **Status flow**: open → acknowledged → dispatched → resolved (forward only).
+
+**On the dashboard**
+- Live map with pins coloured by urgency, a list ranked by triage, KPIs, and filters. Updates arrive over WebSocket without refreshing.
+- Detail panel: route the message took (each hop), every sighting, triage breakdown, signature, other reports at the same spot, and updates from the same person.
+- Actions: Acknowledge (with message), Dispatch, Resolve, for one report or the whole incident.
+- **▶ Demo** menu for presentations (see below).
+
+---
+
+## Run it locally
+
+**Server + dashboard** (Python 3.11+):
+```powershell
+cd backend
+python -m venv .venv; .venv\Scripts\activate; pip install -r requirements.txt
+uvicorn app.main:app --port 8000
+```
+Open **http://127.0.0.1:8000/**. Tests: `pytest`. If you ran an older version before, delete `backend/crisisnet.db` first (the schema changed).
+
+**Android app** (Android Studio, or the command line):
+```bash
+cd android
+# Gradle needs JDK 17–21; Android Studio's bundled JBR works:
+JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug -PserverUrl=http://<your-laptop-ip>:8000
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+- Emulator: the default URL `http://10.0.2.2:8000` already points at your laptop.
+- Real phones on the same Wi-Fi: start the server with `--host 0.0.0.0` and use your laptop's IP, or use a deployed / tunnelled URL (below). The URL can also be changed in the app's **Settings**.
+- The mesh needs **real phones** (emulators have no Bluetooth). Android 8.0+, Google Play services.
+
+---
+
+## The 3-phone test (offline relay)
+
+1. Install the app on 3 phones and open it once on each (accept the permissions).
+2. **Phone A and B**: airplane mode on, then turn **Bluetooth and Wi-Fi back on** (needed for the mesh; they stay offline). Or simply turn on **Relay-only mode** in Settings.
+3. **Phone C** (the gateway): keep internet. To force a real chain, keep A out of C's range (~50+ m, or another room) with B in between.
+4. On A, send an SOS. On the Mesh tab you'll see `Connected to …` and `Got Critical SOS from …, passing it on`.
+5. The SOS appears on the dashboard within seconds. The detail shows the route `A → B → C` and a ✓ Verified sender badge.
+6. Click **Acknowledge** and type a message. C downloads it on its next sync (or tap **Sync now**) and passes it back, and A shows **Help is coming**.
+
+## Demo mode (remote presentation)
+
+No phones needed. Everything goes through the real sync code, so what the audience sees is genuine.
+
+Open the dashboard and click **▶ Demo**:
+- **Play the story**: 9 steps with a progress overlay. Asha's SOS hops Asha → Ravi → Meera while offline, reaches a gateway, and appears on the map (with two neighbours reporting the same building, so an incident forms). Then the overlay asks **you** to reply: the ACK form is pre-filled, just press Send (it auto-sends after ~12 s). The ACK travels back, and a phone mock-up shows "Help is coming ✓ Signed by the control room".
+- **Flood of reports**: 40 SOS over 60 s from 4 gateways, with duplicates, incidents, "I'm safe" updates and one tampered message.
+- **Reset**: clears everything for the next run.
+
+Suggested 3-minute pitch: problem (towers down) → Play the story → open the incident and show triage reasons + verified badge → Flood → sort by triage → "and here is the real app" (screenshot or live phone).
+
+---
+
+## Deploy
+
+So that judges can open it from anywhere:
+
+**A. Render (free, with Postgres)**: push this repo to GitHub, then on render.com choose **New → Blueprint** and pick the repo. [render.yaml](render.yaml) creates the web service from the [Dockerfile](Dockerfile), a Postgres database and a random `SERVER_KEY_SEED`. Then build the app with `-PserverUrl=https://<your-service>.onrender.com`.
+
+**B. Any Docker host**:
+```bash
+docker build -t crisisnet .
+docker run -p 8000:8000 -e SERVER_KEY_SEED=<some-secret> -e DATABASE_URL=postgresql://... crisisnet
+```
+Without `DATABASE_URL` it uses SQLite inside the container (lost on redeploy).
+
+**C. From your laptop in 1 minute** (Cloudflare quick tunnel, no account):
+```powershell
+uvicorn app.main:app --port 8000          # in backend/
+cloudflared tunnel --url http://localhost:8000
+```
+It prints an `https://….trycloudflare.com` URL that works for the dashboard and as the phone's server URL.
+
+Production notes: run **one** worker (the live feed is in-memory), set `DEMO_MODE=false` (the demo menu can delete all data), and keep `SERVER_KEY_SEED` secret and fixed. Otherwise phones that cached the old key reject new ACKs.
+
+---
+
+## Limits (honest list)
+- Nearby Connections range is ~50–100 m per hop. Messages travel as people move, so delivery is "eventually", not instant.
+- Messages expire after 24 h and a message makes at most 10 hops. When two phones meet, they compare at most 600 message ids (newest first), so very large backlogs spread more slowly.
+- The dashboard map tiles and Leaflet load from the internet (the control room is assumed to be online).
+- Phones that have never been online can only verify ACKs if the control-room key was built into the app (`-PserverKey=…` from `GET /api/v1/server-key`).
+- There are no user accounts on the dashboard yet. Put it behind a login or VPN before real use.

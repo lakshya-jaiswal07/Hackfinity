@@ -1,0 +1,81 @@
+// Demo mode: a menu to play scripted scenarios and an overlay that narrates each
+// step (pushed by the server as `demo.step` events), so an online audience can
+// follow a message hop by hop.
+
+import { demoAction, fetchDemoState } from "./api.js";
+import { esc } from "./format.js";
+
+const $ = (sel) => document.querySelector(sel);
+let hideTimer = null;
+
+export async function initDemo({ toast }) {
+  let st;
+  try { st = await fetchDemoState(); } catch { return; }
+  if (!st.enabled) return;
+  const btn = $("#demo-btn"), menu = $("#demo-menu");
+  btn.hidden = false;
+  btn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+  document.addEventListener("click", () => { menu.hidden = true; });
+  menu.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-demo]");
+    if (!b) return;
+    if (b.dataset.demo === "reset" && !confirm("Delete ALL SOS, ACKs and incidents?")) return;
+    menu.hidden = true;
+    try {
+      await demoAction(b.dataset.demo);
+      if (b.dataset.demo === "stop") hideOverlay();
+    } catch (err) {
+      toast("Demo action failed", err.message, "error");
+    }
+  });
+  $("#demo-close").addEventListener("click", hideOverlay);
+}
+
+function hideOverlay() { $("#demo-overlay").hidden = true; }
+
+/** Handle demo.step / demo.done events. */
+export function onDemoEvent(ev) {
+  const box = $("#demo-overlay");
+  clearTimeout(hideTimer);
+  if (ev.type === "demo.done") {
+    if (ev.scenario === "flood") $("#demo-title").textContent = "Flood scenario finished";
+    if (ev.stopped) hideOverlay();
+    else hideTimer = setTimeout(hideOverlay, 30_000);
+    return;
+  }
+  box.hidden = false;
+  box.dataset.scenario = ev.scenario;
+  $("#demo-progress").textContent = `${ev.scenario === "story" ? "Relay story" : "Flood"} · step ${ev.step} / ${ev.total}`;
+  $("#demo-bar").style.width = `${Math.round((ev.step / ev.total) * 100)}%`;
+  $("#demo-title").textContent = ev.title;
+  $("#demo-text").textContent = ev.text;
+  $("#demo-chain").innerHTML = ev.chain ? chainHtml(ev.chain, ev.at, ev.direction) : "";
+  const phone = $("#demo-phone");
+  if (ev.phone) {
+    phone.hidden = false;
+    phone.innerHTML = `
+      <div class="phone-screen">
+        <div class="phone-app">CrisisNet</div>
+        <div class="phone-title">${esc(ev.phone.title)}</div>
+        <div class="phone-msg">${esc(ev.phone.message)}</div>
+        <div class="phone-from">from ${esc(ev.phone.from)}</div>
+        <div class="phone-verified ${ev.phone.verified ? "ok" : "bad"}">${ev.phone.verified
+          ? "✓ Signed by the control room" : "⚠ Could not verify sender"}</div>
+      </div>`;
+  } else {
+    phone.hidden = true;
+  }
+}
+
+/** Asha → Ravi → Meera → Control room, showing where the message is right now. */
+function chainHtml(chain, at, direction) {
+  const up = direction !== "down";
+  return chain.map((name, i) => {
+    const done = up ? i < at : i > at;
+    const cls = i === at ? "active" : done ? "done" : "";
+    const edgeDone = up ? i < at : i >= at;
+    const edge = i < chain.length - 1
+      ? `<span class="chain-edge ${edgeDone ? (up ? "done-up" : "done-down") : ""}">${up ? "→" : "←"}</span>` : "";
+    return `<span class="chain-node ${cls} ${up ? "up" : "down"}">${esc(name)}</span>${edge}`;
+  }).join("");
+}

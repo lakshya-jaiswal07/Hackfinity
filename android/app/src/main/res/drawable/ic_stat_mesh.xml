@@ -1,0 +1,8 @@
+<!-- Status-bar icon: three connected dots (a tiny mesh) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M6,4a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5zM18,4a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5zM12,15a2.5,2.5 0,1 1,0 5a2.5,2.5 0,1 1,0 -5z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:pathData="M8,6.5L16,6.5M7,8.5L11,15.5M17,8.5L13,15.5" />
+</vector>
