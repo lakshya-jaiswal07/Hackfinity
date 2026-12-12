@@ -53,6 +53,14 @@ def _format_errors(e: ValidationError) -> str:
     return "; ".join(parts)
 
 
+def _unsealed(raw: Any) -> Any:
+    """Phones may encrypt lat/lng/note to the server (`sealed`), so relays can't read them.
+    Decrypt here, before validation and the signature check (which covers the plaintext)."""
+    if isinstance(raw, dict) and raw.get("sealed") and isinstance(raw.get("id"), str):
+        return {**raw, **security.unseal(raw["sealed"], raw["id"])}
+    return raw
+
+
 def _signature_status(db: Session, msg: MeshMessageIn, now: int) -> str:
     """Check the sender's signature, then pin the first key seen for each device:
     a valid signature from a *different* key for a known device is suspicious."""
@@ -165,6 +173,11 @@ def process_batch(db: Session, req: SyncRequest, now: int) -> SyncResult:
     gateway = req.gateway_device_id
 
     for raw in req.messages:
+        try:
+            raw = _unsealed(raw)
+        except security.SealError as e:
+            result.rejected.append(RejectedItem(id=_raw_id(raw), reason="invalid", detail=str(e)))
+            continue
         try:
             msg = MeshMessageIn.model_validate(raw)
         except ValidationError as e:

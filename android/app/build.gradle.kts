@@ -15,6 +15,11 @@ val serverUrl = (project.findProperty("serverUrl") as String?) ?: "http://10.0.2
 // Optional: bake the control room's public key (GET /api/v1/server-key) into the app, so a phone
 // that has never been online can still verify ACKs:  -PserverKey=MFkwEwYH...
 val serverKey = (project.findProperty("serverKey") as String?) ?: ""
+// Optional: the control room's encryption key (encryption_key from /server-key), so even a phone
+// that has never been online seals its location:  -PserverEncKey=MFkwEwYH...
+val serverEncKey = (project.findProperty("serverEncKey") as String?) ?: ""
+// Optional: the control room's SMS number for the SMS fallback, e.g. -PsmsNumber=+911234567890
+val smsNumber = (project.findProperty("smsNumber") as String?) ?: ""
 
 android {
     namespace = "com.crisisnet.app"
@@ -28,6 +33,8 @@ android {
         versionName = "1.0"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"$serverUrl\"")
         buildConfigField("String", "BUILT_IN_SERVER_KEY", "\"$serverKey\"")
+        buildConfigField("String", "BUILT_IN_SERVER_ENC_KEY", "\"$serverEncKey\"")
+        buildConfigField("String", "DEFAULT_SMS_NUMBER", "\"$smsNumber\"")
     }
 
     buildTypes {

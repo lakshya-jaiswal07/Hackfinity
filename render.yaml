@@ -1,20 +1,21 @@
-# One-click deploy on Render (render.com → New → Blueprint → pick this repo).
+# One-click deploy on Render (render.com -> New -> Blueprint -> pick this repo).
+# The database is Neon (Postgres, Singapore), so the server runs in Render's Singapore
+# region right next to it: each database round trip is ~1-2 ms instead of ~120 ms.
 services:
   - type: web
     name: crisisnet
     runtime: docker
-    plan: free
+    plan: free                  # sleeps after 15 min idle; first request then takes ~1 min
+    region: singapore
     healthCheckPath: /api/v1/health
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: crisisnet-db
-          property: connectionString
-      - key: SERVER_KEY_SEED      # keeps the ACK signing key stable across redeploys
-        generateValue: true
-      - key: DEMO_MODE            # keep true for the presentation; false for real use
+      - key: DATABASE_URL       # your Neon connection string: set it in the Render dashboard
+        sync: false
+      - key: SERVER_KEY_SEED    # use the same value as backend/.env, so keys match your local runs
+        sync: false
+      - key: OPERATOR_PASSWORD  # dashboard password: set it in the Render dashboard, never in this file
+        sync: false
+      - key: DEMO_MODE          # keep true for the presentation; false for real use (demo actions need a login either way)
         value: "true"
-
-databases:
-  - name: crisisnet-db
-    plan: free
+      - key: SMS_WEBHOOK_KEY    # optional: secret for /api/v1/sms/inbound?key=... (empty = SMS fallback off)
+        sync: false

@@ -3,7 +3,7 @@
 // follow a message hop by hop.
 
 import { demoAction, fetchDemoState } from "./api.js";
-import { esc } from "./format.js";
+import { ICON, esc } from "./format.js";
 
 const $ = (sel) => document.querySelector(sel);
 let hideTimer = null;
@@ -45,7 +45,7 @@ export function onDemoEvent(ev) {
   }
   box.hidden = false;
   box.dataset.scenario = ev.scenario;
-  $("#demo-progress").textContent = `${ev.scenario === "story" ? "Relay story" : "Flood"} · step ${ev.step} / ${ev.total}`;
+  $("#demo-progress").textContent = `${ev.scenario === "story" ? "Relay story" : "Flood"} · ${ev.step} of ${ev.total}`;
   $("#demo-bar").style.width = `${Math.round((ev.step / ev.total) * 100)}%`;
   $("#demo-title").textContent = ev.title;
   $("#demo-text").textContent = ev.text;
@@ -54,13 +54,13 @@ export function onDemoEvent(ev) {
   if (ev.phone) {
     phone.hidden = false;
     phone.innerHTML = `
-      <div class="phone-screen">
-        <div class="phone-app">CrisisNet</div>
-        <div class="phone-title">${esc(ev.phone.title)}</div>
-        <div class="phone-msg">${esc(ev.phone.message)}</div>
-        <div class="phone-from">from ${esc(ev.phone.from)}</div>
-        <div class="phone-verified ${ev.phone.verified ? "ok" : "bad"}">${ev.phone.verified
-          ? "✓ Signed by the control room" : "⚠ Could not verify sender"}</div>
+      <div class="handset-label">On Asha's phone</div>
+      <div class="handset-screen">
+        <div class="handset-title">${esc(ev.phone.title)}</div>
+        <div class="handset-msg">${esc(ev.phone.message)}</div>
+        <div class="handset-from">${esc(ev.phone.from)}</div>
+        <div class="handset-verified ${ev.phone.verified ? "sig-ok" : "sig-bad"}">${ev.phone.verified
+          ? `${ICON.check}Signed by the control room` : `${ICON.warn}Could not verify the sender`}</div>
       </div>`;
   } else {
     phone.hidden = true;
@@ -75,7 +75,7 @@ function chainHtml(chain, at, direction) {
     const cls = i === at ? "active" : done ? "done" : "";
     const edgeDone = up ? i < at : i >= at;
     const edge = i < chain.length - 1
-      ? `<span class="chain-edge ${edgeDone ? (up ? "done-up" : "done-down") : ""}">${up ? "→" : "←"}</span>` : "";
+      ? `<span class="chain-edge ${edgeDone ? "done" : ""}">${up ? ICON.arrow : ICON.back}</span>` : "";
     return `<span class="chain-node ${cls} ${up ? "up" : "down"}">${esc(name)}</span>${edge}`;
   }).join("");
 }

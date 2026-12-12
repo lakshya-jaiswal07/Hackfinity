@@ -6,11 +6,12 @@
 import {
   ackIncident, fetchAllSos, fetchDetail, fetchStats, sendAck, setIncidentStatus, setStatus,
 } from "./api.js";
+import { ensureLogin, logout } from "./auth.js";
 import { initDemo, onDemoEvent } from "./demo.js";
 import { connectLive } from "./live.js";
 import { clearMap, fitTo, focus, initMap, renderIncidents, renderMarkers } from "./map.js";
 import {
-  STATUSES, STATUS_LABEL, URGENCY, absTime, esc, needsText, nowMs, people, plural, relTime, setServerTime,
+  ICON, STATUSES, STATUS_LABEL, URGENCY, absTime, esc, needsText, nowMs, people, plural, relTime, setServerTime,
 } from "./format.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -44,10 +45,10 @@ const ACK_TEMPLATES = [
 ];
 
 const SIGNATURE = {
-  verified: { icon: "✓", cls: "sig-ok", text: "Verified sender", hint: "Signed by the phone that created it; nothing was changed on the way." },
+  verified: { icon: ICON.check, cls: "sig-ok", text: "Verified sender", hint: "Signed by the phone that created it; nothing was changed on the way." },
   unsigned: { icon: "", cls: "sig-none", text: "Unsigned", hint: "Sent without a signature (older app or simulator). Treat as unverified." },
-  invalid: { icon: "⚠", cls: "sig-bad", text: "Signature invalid", hint: "The content was changed after it was signed. It may have been tampered with." },
-  key_mismatch: { icon: "⚠", cls: "sig-bad", text: "Device key changed", hint: "Signed with a different key than this device used before: possible impersonation." },
+  invalid: { icon: ICON.warn, cls: "sig-bad", text: "Signature invalid", hint: "The content was changed after it was signed. It may have been tampered with." },
+  key_mismatch: { icon: ICON.warn, cls: "sig-bad", text: "Device key changed", hint: "Signed with a different key than this device used before: possible impersonation." },
 };
 
 // ---------------------------------------------------------------- state ----
@@ -135,57 +136,71 @@ function scheduleRender() {
 function renderList(items) {
   const sosCount = items.filter((s) => s.type !== "STATUS").length;
   $("#list-count").textContent = state.loaded
-    ? `${sosCount} SOS${items.length > sosCount ? ` + ${plural(items.length - sosCount, "update")}` : ""} shown`
-    : "Loading…";
+    ? `${plural(sosCount, "report")}${items.length > sosCount ? `, ${plural(items.length - sosCount, "update")}` : ""}`
+    : "Loading";
   const ul = $("#sos-list");
   if (!items.length) {
-    ul.innerHTML = `<li class="empty">${state.loaded ? "No messages match the filters." : "Loading…"}</li>`;
+    ul.innerHTML = `<li class="empty">${state.loaded
+      ? "Nothing in the queue matches these filters."
+      : "Loading reports"}</li>`;
     return;
   }
   ul.innerHTML = items.map(itemHtml).join("");
+  // Cascade the rows in once, on the first load only (re-renders happen every few seconds).
+  if (state.loaded && !ul.dataset.intro) {
+    ul.dataset.intro = "1";
+    ul.classList.add("intro");
+    setTimeout(() => ul.classList.remove("intro"), 1600);
+  }
 }
 
 function scoreClass(score) {
   return score >= 75 ? "hot" : score >= 50 ? "warm" : "cool";
 }
 
-function itemHtml(s) {
+function itemHtml(s, i) {
   const cls = [
-    "sos-item",
+    "entry",
     s.type === "STATUS" ? "t-status" : `u${s.urgency}`,
     `s-${s.status}`,
     s.id === state.selectedId ? "selected" : "",
     state.fresh.has(s.id) ? "fresh" : "",
   ].join(" ");
+  const style = `style="--i:${Math.min(i, 14)}"`;
   if (s.type === "STATUS") {
-    return `<li class="${cls}" data-id="${esc(s.id)}">
-      <div class="row1"><span class="badge status">UPDATE</span><span class="age">${esc(relTime(s.created_at))}</span></div>
-      <div class="note">${esc(s.note || "(no note)")}</div>
-      <div class="meta">${esc(s.origin_device_id)} · ${people(s.people_count)}</div>
+    return `<li class="${cls}" data-id="${esc(s.id)}" ${style}>
+      <div class="entry-score muted-score">Upd</div>
+      <div class="entry-body">
+        <div class="entry-top"><span class="tag tag-plain">Field update</span><span class="entry-age">${esc(relTime(s.created_at))}</span></div>
+        <div class="entry-note">${esc(s.note || "No note")}</div>
+        <div class="entry-meta">${esc(s.origin_device_id)} · ${people(s.people_count)}</div>
+      </div>
     </li>`;
   }
   const sig = SIGNATURE[s.signature_status] || SIGNATURE.unsigned;
-  return `<li class="${cls}" data-id="${esc(s.id)}">
-    <div class="row1">
-      <span class="badge u${s.urgency}">${URGENCY[s.urgency].label}</span>
-      <span class="pill s-${s.status}">${STATUS_LABEL[s.status]}</span>
-      ${sig.icon ? `<span class="sig-icon ${sig.cls}" title="${esc(sig.text)}">${sig.icon}</span>` : ""}
-      <span class="score ${scoreClass(s.triage_score)}" title="Triage score (0-100)">${s.triage_score}</span>
+  return `<li class="${cls}" data-id="${esc(s.id)}" ${style}>
+    <div class="entry-score ${scoreClass(s.triage_score)}" title="Priority score, 0 to 100">${s.triage_score}</div>
+    <div class="entry-body">
+      <div class="entry-top">
+        <span class="tag u${s.urgency}">${URGENCY[s.urgency].short}</span>
+        <span class="tag s-${s.status}">${STATUS_LABEL[s.status]}</span>
+        ${sig.icon ? `<span class="sig-mark ${sig.cls}" title="${esc(sig.text)}">${sig.icon}</span>` : ""}
+        <span class="entry-age">${esc(relTime(s.created_at))}</span>
+      </div>
+      <div class="entry-needs">${esc(needsText(s.needs))}</div>
+      <div class="entry-meta">${people(s.people_count)} · ${plural(s.hop_count, "hop")}${
+        s.incident_size > 1 ? ` · <span class="site-mark">${s.incident_size} at site</span>` : ""}</div>
+      ${s.note ? `<div class="entry-note">${esc(s.note)}</div>` : ""}
     </div>
-    <div class="needs">${esc(needsText(s.needs))}</div>
-    <div class="meta">${people(s.people_count)} · ${plural(s.hop_count, "hop")} · ${esc(relTime(s.created_at))}${
-      s.incident_size > 1 ? ` · <span class="inc-tag">${s.incident_size} reports here</span>` : ""}</div>
-    ${s.note ? `<div class="note">“${esc(s.note)}”</div>` : ""}
   </li>`;
 }
-
 function renderKpis() {
   const st = state.stats;
   const set = (id, v) => { $(id).textContent = v ?? "–"; };
   let critical = 0;
   for (const s of state.sos.values()) if (s.type === "SOS" && s.urgency === 0 && s.status === "open") critical++;
   set("#kpi-critical", state.loaded ? critical : "–");
-  $("#kpi-critical").parentElement.classList.toggle("zero", critical === 0);
+  $("#kpi-critical").parentElement.classList.toggle("zero", state.loaded && critical === 0);
   if (!st) return;
   set("#kpi-open", st.by_status.open);
   set("#kpi-ack", st.by_status.acknowledged);
@@ -210,7 +225,7 @@ function select(id, { fromMap = false } = {}) {
     renderDetailActions();
     renderDetailBody();
     focus(state.sos.get(id), { fly: !fromMap });
-    document.querySelector(`.sos-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+    document.querySelector(`.entry[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
   }
   loadDetail();
   scheduleRender();
@@ -252,26 +267,31 @@ function renderDetailBody() {
   const sig = SIGNATURE[s.signature_status] || SIGNATURE.unsigned;
 
   $("#detail-badges").innerHTML = isStatus
-    ? `<span class="badge status">STATUS UPDATE</span>`
-    : `<span class="badge u${s.urgency}">${URGENCY[s.urgency].label}</span><span class="pill s-${s.status}">${STATUS_LABEL[s.status]}</span>`;
+    ? `<span class="tag tag-plain">Field update</span>`
+    : `<span class="tag u${s.urgency}">${URGENCY[s.urgency].short}</span><span class="tag s-${s.status}">${STATUS_LABEL[s.status]}</span>`;
 
-  const title = isStatus ? `Update from ${esc(s.origin_device_id)}` : `${people(s.people_count)} · ${esc(needsText(s.needs))}`;
+  const title = isStatus ? `Update from ${esc(s.origin_device_id)}` : `${people(s.people_count)}, ${esc(needsText(s.needs).toLowerCase())}`;
   const idx = STATUSES.indexOf(s.status);
-  const steps = isStatus ? "" : `<div class="steps">${STATUSES.map((st, i) =>
-    `<div class="step ${i <= idx ? "done" : ""} ${i === idx ? "current" : ""}">${STATUS_LABEL[st]}</div>`).join("")}</div>`;
+  const steps = isStatus ? "" : `<ol class="track" aria-label="Disposition">${STATUSES.map((st, i) =>
+    `<li class="${i <= idx ? "done" : ""} ${i === idx ? "current" : ""}">${STATUS_LABEL[st]}</li>`).join("")}</ol>`;
 
   const triage = isStatus ? "" : `
-    <section class="triage">
-      <div class="triage-head"><h3>Triage score</h3><span class="score big ${scoreClass(s.triage_score)}">${s.triage_score}<small>/100</small></span></div>
-      <div class="triage-bar"><div class="${scoreClass(s.triage_score)}" style="width:${s.triage_score}%"></div></div>
-      <div class="reasons">${s.triage_reasons.map((r) => `<span>${esc(r)}</span>`).join("")}</div>
+    <section class="block score-block">
+      <div class="score-figure ${scoreClass(s.triage_score)}">${s.triage_score}<span>/100</span></div>
+      <div class="score-why">
+        <h3>Why this priority</h3>
+        <ul class="reasons">${s.triage_reasons.map((r) => {
+          const m = r.match(/^(.*?)\s*(\+\d+)$/);
+          return m ? `<li><span>${esc(m[1])}</span><b>${esc(m[2])}</b></li>` : `<li><span>${esc(r)}</span></li>`;
+        }).join("")}</ul>
+      </div>
     </section>`;
 
   $("#detail-body").innerHTML = `
-    <div>
-      <h2>${title}</h2>
-      ${s.note ? `<p class="quote">${esc(s.note)}</p>` : ""}
-      <div class="sig ${sig.cls}" title="${esc(sig.hint)}">${sig.icon ? `${sig.icon} ` : ""}${esc(sig.text)} <span class="muted">· ${esc(sig.hint)}</span></div>
+    <div class="block">
+      <h2 class="sheet-title">${title}</h2>
+      ${s.note ? `<blockquote class="quote">${esc(s.note)}</blockquote>` : ""}
+      <div class="sig ${sig.cls}">${sig.icon}<span><b>${esc(sig.text)}.</b> ${esc(sig.hint)}</span></div>
     </div>
     ${steps}
     ${triage}
@@ -281,7 +301,7 @@ function renderDetailBody() {
       <dt>Time in mesh</dt><dd>${esc(delayText(s.first_received_at - s.created_at))}</dd>
       <dt>Expires</dt><dd>${esc(relTime(s.expires_at))}</dd>
       <dt>Location</dt><dd>${s.lat.toFixed(5)}, ${s.lng.toFixed(5)} <span class="muted">±${Math.round(s.accuracy_m)} m</span>
-        · <a href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">open</a></dd>
+        <a class="kv-link" href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">Map</a></dd>
       <dt>Origin device</dt><dd>${esc(s.origin_device_id)}</dd>
       <dt>Hops</dt><dd>${s.hop_count} of max ${s.max_hops}</dd>
       ${s.ref_id ? `<dt>Refers to</dt><dd><a href="#" data-goto="${esc(s.ref_id)}">${esc(s.ref_id.slice(0, 8))}…</a></dd>` : ""}
@@ -295,43 +315,44 @@ function renderDetailBody() {
   const acks = d ? d.acks : [];
 
   $("#detail-extra").innerHTML = `
-    ${siblings.length > 1 ? `<section class="incident-box">
-      <h3>Incident: ${siblings.length} reports from this spot</h3>
-      <div class="muted small">Reports within 150 m of each other, close in time. Up to ${people(siblings.reduce((a, m) => a + m.people_count, 0))} (reports may overlap).</div>
-      ${siblings.map((m) => `
-        <a href="#" class="sib ${m.id === s.id ? "current" : ""}" data-goto="${esc(m.id)}">
-          <span class="badge u${m.urgency}">${URGENCY[m.urgency].label}</span>
-          <span class="sib-needs">${esc(needsText(m.needs))} · ${people(m.people_count)}</span>
-          <span class="pill s-${m.status}">${STATUS_LABEL[m.status]}</span>
-        </a>`).join("")}
+    ${siblings.length > 1 ? `<section class="block site">
+      <h3>Site: ${siblings.length} reports within 150 m</h3>
+      <p class="fine">Sent close together in time. Up to ${people(siblings.reduce((a, m) => a + m.people_count, 0))}; reports may describe the same people.</p>
+      <ul class="site-list">${siblings.map((m) => `
+        <li><a href="#" class="${m.id === s.id ? "current" : ""}" data-goto="${esc(m.id)}">
+          <span class="tag u${m.urgency}">${URGENCY[m.urgency].short}</span>
+          <span class="site-needs">${esc(needsText(m.needs))}, ${people(m.people_count)}</span>
+          <span class="tag s-${m.status}">${STATUS_LABEL[m.status]}</span>
+        </a></li>`).join("")}</ul>
       <div class="actions">
-        <button class="btn go" data-incident-status="dispatched" ${siblings.every((m) => STATUSES.indexOf(m.status) >= 2) ? "disabled" : ""}>Dispatch all</button>
-        <button class="btn done" data-incident-status="resolved" ${siblings.every((m) => m.status === "resolved") ? "disabled" : ""}>Resolve all</button>
+        <button class="btn btn-line" data-incident-status="dispatched" ${siblings.every((m) => STATUSES.indexOf(m.status) >= 2) ? "disabled" : ""}>Dispatch all</button>
+        <button class="btn btn-line" data-incident-status="resolved" ${siblings.every((m) => m.status === "resolved") ? "disabled" : ""}>Resolve all</button>
       </div>
     </section>` : ""}
-    ${updates.length ? `<section><h3>Updates from this person (${updates.length})</h3>${updates.map((u) => `
-      <div class="update-item"><div class="ack-head"><b>${esc(u.note || "(no note)")}</b><span class="muted">${esc(relTime(u.created_at))}</span></div>
-      <div class="muted">${people(u.people_count)}</div></div>`).join("")}</section>` : ""}
-    <section>
-      <h3>Relay path (first arrival)</h3>
+    ${updates.length ? `<section class="block"><h3>Updates from this person</h3>${updates.map((u) => `
+      <div class="logline"><div class="logline-head"><b>${esc(u.note || "No note")}</b><span>${esc(relTime(u.created_at))}</span></div>
+      <div class="fine">${people(u.people_count)}</div></div>`).join("")}</section>` : ""}
+    <section class="block">
+      <h3>How it travelled</h3>
+      <p class="fine">First arrival, phone by phone.</p>
       ${pathHtml(s.relay_path, s.origin_device_id)}
     </section>
-    <section>
-      <h3>Routes to server (${d ? sightings.length : "…"})</h3>
-      ${!d ? `<div class="muted">Loading…</div>` : sightings.map((g) => `
-        <div class="sighting">
-          <div class="sighting-head"><b>${esc(g.gateway_device_id)}</b><span class="muted">${plural(g.hop_count, "hop")} · ${esc(relTime(g.received_at))}</span></div>
+    <section class="block">
+      <h3>Routes to the server <span class="count">${d ? sightings.length : ""}</span></h3>
+      ${!d ? `<p class="fine">Loading</p>` : sightings.map((g) => `
+        <div class="logline">
+          <div class="logline-head"><b class="mono">${esc(g.gateway_device_id)}</b><span>${plural(g.hop_count, "hop")} · ${esc(relTime(g.received_at))}</span></div>
           ${pathHtml(g.relay_path, s.origin_device_id)}
         </div>`).join("")}
     </section>
-    ${isStatus ? "" : `<section>
-      <h3>ACKs sent to the mesh (${d ? acks.length : "…"})</h3>
-      ${d && !acks.length ? `<div class="muted">None yet: the person does not know help is coming.</div>` : ""}
+    ${isStatus ? "" : `<section class="block">
+      <h3>Replies sent <span class="count">${d ? acks.length : ""}</span></h3>
+      ${d && !acks.length ? `<p class="fine warn-text">No reply yet. This person does not know help is coming.</p>` : ""}
       ${acks.slice().reverse().map((a) => `
-        <div class="ack-item">
-          <div class="ack-head"><b>${esc(a.responder)}</b><span class="muted">${esc(relTime(a.created_at))} · expires ${esc(relTime(a.expires_at))}</span></div>
-          <div class="msg">${esc(a.message)}</div>
-          ${a.signature ? `<div class="muted small">✓ Signed by the server, so phones can verify it</div>` : ""}
+        <div class="logline">
+          <div class="logline-head"><b>${esc(a.responder)}</b><span>${esc(relTime(a.created_at))}</span></div>
+          <div class="logline-msg">${esc(a.message)}</div>
+          ${a.signature ? `<div class="fine sig-ok inline-ico">${ICON.check}Signed by the server, so phones can check it is real</div>` : ""}
         </div>`).join("")}
     </section>`}`;
 
@@ -347,10 +368,10 @@ function delayText(ms) {
 }
 
 function pathHtml(path, origin) {
-  if (!path || !path.length) return `<div class="muted">(empty)</div>`;
+  if (!path || !path.length) return `<p class="fine">No route recorded</p>`;
   return `<div class="path">${path.map((n, i) => {
     const cls = i === 0 && n === origin ? "origin" : i === path.length - 1 && i > 0 ? "gw" : "";
-    return `${i ? `<span class="arrow">→</span>` : ""}<span class="node ${cls}">${esc(n)}</span>`;
+    return `<span class="hop">${i ? `<span class="path-arrow">${ICON.arrow}</span>` : ""}<span class="node ${cls}">${esc(n)}</span></span>`;
   }).join("")}</div>`;
 }
 
@@ -361,23 +382,22 @@ function renderDetailActions() {
   if (!s || s.type === "STATUS") { el.innerHTML = ""; return; }
   const responder = localStorage.getItem(RESPONDER_KEY) || "Control Room";
   el.innerHTML = `
-    <section>
-      <h3>Actions for this report</h3>
-      <div class="actions">
-        <button class="btn go" id="act-dispatch">Dispatch</button>
-        <button class="btn done" id="act-resolve">Resolve</button>
+    <form class="block reply" id="ack-form" autocomplete="off">
+      <h3 id="ack-title">Reply to this person</h3>
+      <p class="fine">Travels back through the phones with the next gateway sync, signed so it can't be faked.</p>
+      <label for="ack-message" class="sr-only">Message</label>
+      <textarea id="ack-message" rows="3" maxlength="140" required placeholder="Help is coming. Stay where you are."></textarea>
+      <div class="reply-row">
+        <label class="reply-from" for="ack-responder">From <input id="ack-responder" maxlength="128" required value="${esc(responder)}" /></label>
+        <span class="counter" id="ack-counter">0 / 140</span>
       </div>
-    </section>
-    <form class="ack-form" id="ack-form" autocomplete="off">
-      <h3 id="ack-title" style="margin:0">Acknowledge: send a message into the mesh</h3>
-      <label for="ack-responder">Responder</label>
-      <input id="ack-responder" maxlength="128" required value="${esc(responder)}" />
-      <label for="ack-message">Message to the person (delivered by the next gateway sync)</label>
-      <textarea id="ack-message" rows="2" maxlength="140" required placeholder="Help is coming…"></textarea>
-      <div class="counter" id="ack-counter">0 / 140</div>
       <div class="templates">${ACK_TEMPLATES.map((t) => `<button type="button" data-tpl="${esc(t)}">${esc(t)}</button>`).join("")}</div>
       <label class="check" id="ack-all-row" hidden><input type="checkbox" id="ack-all" checked /> <span id="ack-all-label"></span></label>
-      <button class="btn primary" id="act-ack" type="submit">Send ACK</button>
+      <div class="actions">
+        <button class="btn btn-ink" id="act-ack" type="submit">Send reply</button>
+        <button class="btn btn-line" type="button" id="act-dispatch">Mark dispatched</button>
+        <button class="btn btn-line" type="button" id="act-resolve">Mark resolved</button>
+      </div>
     </form>`;
 
   const msg = $("#ack-message");
@@ -401,10 +421,10 @@ function updateActionStates() {
   const idx = STATUSES.indexOf(s.status);
   $("#act-dispatch").disabled = idx >= 2;
   $("#act-resolve").disabled = idx >= 3;
-  $("#ack-title").textContent = idx === 0 ? "Acknowledge: send a message into the mesh" : "Send another message into the mesh";
+  $("#ack-title").textContent = idx === 0 ? "Reply to this person" : "Send another reply";
   const multi = s.incident_size > 1;
   $("#ack-all-row").hidden = !multi;
-  if (multi) $("#ack-all-label").textContent = `Send to all ${s.incident_size} reports from this spot`;
+  if (multi) $("#ack-all-label").textContent = `Send to all ${s.incident_size} reports at this site`;
 }
 
 async function onAck(e) {
@@ -422,10 +442,10 @@ async function onAck(e) {
     else await sendAck(s.id, responder, message);
     $("#ack-message").value = "";
     updateCounter();
-    toast(all ? `ACK queued for ${s.incident_size} reports` : "ACK queued for the mesh",
-      "It will reach the phones through the next gateway sync.", "ok");
+    toast(all ? `Reply queued for ${s.incident_size} reports` : "Reply queued",
+      "It reaches the phones with the next gateway sync.", "ok");
   } catch (err) {
-    toast("ACK failed", err.message, "error");
+    toast("Reply not sent", err.message, "error");
   } finally {
     btn.disabled = false;
   }
@@ -472,13 +492,13 @@ function announceNew(items) {
   if (critical.length) beep();
   if (sos.length <= 3) {
     for (const s of sos.sort(byPriority)) {
-      toast(`New ${URGENCY[s.urgency].label} SOS`,
+      toast(`New ${URGENCY[s.urgency].short.toLowerCase()} report`,
         `${people(s.people_count)} · ${needsText(s.needs)} · via ${s.first_gateway_device_id}`,
         s.urgency === 0 ? "critical" : "", () => select(s.id), s.urgency === 0 ? 12000 : 6000);
     }
   } else {
     const gws = [...new Set(sos.map((s) => s.first_gateway_device_id))].join(", ");
-    toast(`${sos.length} new SOS received`, `${critical.length} critical · via ${gws}`,
+    toast(`${sos.length} new reports`, `${critical.length} critical · via ${gws}`,
       critical.length ? "critical" : "", critical.length ? () => select(critical.sort(byPriority)[0].id) : null, 8000);
   }
 }
@@ -585,14 +605,14 @@ function setConn(status) {
   const el = $("#conn");
   el.dataset.state = status;
   el.querySelector(".conn-text").textContent =
-    status === "live" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, retrying…";
+    status === "live" ? "Live" : status === "connecting" ? "Connecting" : "Offline, retrying";
 }
 
 // ----------------------------------------------------------------- init ----
 
 function bindUi() {
   $("#sos-list").addEventListener("click", (e) => {
-    const li = e.target.closest(".sos-item");
+    const li = e.target.closest(".entry");
     if (li) select(li.dataset.id);
   });
   $("#detail-close").addEventListener("click", closeDetail);
@@ -635,7 +655,7 @@ function bindUi() {
   $("#sound-toggle").addEventListener("click", (e) => {
     state.sound = !state.sound;
     e.currentTarget.setAttribute("aria-pressed", String(state.sound));
-    e.currentTarget.textContent = `Sound: ${state.sound ? "on" : "off"}`;
+    e.currentTarget.textContent = `Sound ${state.sound ? "on" : "off"}`;
     if (state.sound) beep(); // also unlocks audio after a user gesture
   });
 
@@ -650,9 +670,15 @@ function toggle(set, value, btn) {
   scheduleRender();
 }
 
+document.querySelectorAll("#detail-close, #demo-close").forEach((b) => { b.innerHTML = ICON.close; });
 initMap($("#map"), select);
 bindUi();
 scheduleRender();
+const operator = await ensureLogin();
+const out = $("#logout-btn");
+out.hidden = false;
+out.textContent = `${operator}, log out`;
+out.addEventListener("click", logout);
 initDemo({ toast });
 connectLive({ onEvent, onStatus: setConn });
 // expose for debugging in the browser console

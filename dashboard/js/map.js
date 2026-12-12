@@ -13,9 +13,10 @@ export function initMap(el, selectCb) {
   // Keyless tile sources (CARTO now needs an API key).
   const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
   const esriAttr = 'Tiles &copy; <a href="https://www.esri.com">Esri</a>';
-  const dark = L.layerGroup([
-    L.tileLayer(`${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19, attribution: `${esriAttr} &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors` }),
-    L.tileLayer(`${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19 }),
+  // Light gray canvas, tinted warm in CSS, so urgency colours are the only colour on the map.
+  const paper = L.layerGroup([
+    L.tileLayer(`${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19, className: "tiles-paper", attribution: `${esriAttr} &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors` }),
+    L.tileLayer(`${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19, className: "tiles-paper" }),
   ]).addTo(map);
   const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -23,7 +24,7 @@ export function initMap(el, selectCb) {
   const satellite = L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
     maxZoom: 19, attribution: `${esriAttr} &mdash; Esri, Maxar, Earthstar Geographics`,
   });
-  L.control.layers({ Dark: dark, Street: street, Satellite: satellite }, null, { position: "topright" }).addTo(map);
+  L.control.layers({ Plain: paper, Streets: street, Satellite: satellite }, null, { position: "topright" }).addTo(map);
   incidentLayer = L.layerGroup().addTo(map);
   layer = L.layerGroup().addTo(map);
 }
@@ -34,7 +35,7 @@ function pinClass(s, selected, fresh) {
 }
 
 function tooltip(s) {
-  if (s.type === "STATUS") return `<b>Status update</b><br>${esc(s.note || "(no note)")}`;
+  if (s.type === "STATUS") return `<b>Field update</b><br>${esc(s.note || "No note")}`;
   return `<b>${esc(URGENCY[s.urgency]?.short)}</b> · ${esc(STATUS_LABEL[s.status])}<br>` +
     `${s.people_count} people · ${esc(needsText(s.needs))}`;
 }
@@ -69,9 +70,9 @@ export function focus(s, { fly }) {
   if (accuracyCircle) { accuracyCircle.remove(); accuracyCircle = null; }
   if (!s) return;
   accuracyCircle = L.circle([s.lat, s.lng], {
-    radius: Math.max(s.accuracy_m, 5), color: "#4da3ff", weight: 1, fillOpacity: 0.12, interactive: false,
+    radius: Math.max(s.accuracy_m, 5), color: "#111111", weight: 1, dashArray: "2 4", fillColor: "#111111", fillOpacity: 0.05, interactive: false,
   }).addTo(map);
-  if (fly) map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 17), { duration: 0.6 });
+  if (fly) map.flyTo([s.lat, s.lng], Math.max(map.getZoom(), 16), { duration: 0.6 }); // 16 = sharpest native tile level
   else if (!map.getBounds().contains([s.lat, s.lng])) map.panTo([s.lat, s.lng]);
 }
 
@@ -81,7 +82,7 @@ export function fitTo(items) {
   map.fitBounds(b, { padding: [40, 40], maxZoom: 15 });
 }
 
-const URGENCY_COLOR = { 0: "#ff453a", 1: "#ff9f0a", 2: "#ffd60a" };
+const URGENCY_COLOR = { 0: "#B3261E", 1: "#B4610E", 2: "#7D7A2B" }; // keep in sync with --u0..--u2 in app.css
 
 /** Dashed circles around incidents (2+ reports about the same spot).
  *  groups: [{ id, lat, lng, radius, count, people, maxUrgency, topId }] */
@@ -90,8 +91,8 @@ export function renderIncidents(groups) {
   for (const g of groups) {
     keep.add(g.id);
     let c = incidentCircles.get(g.id);
-    const style = { radius: g.radius, color: URGENCY_COLOR[g.maxUrgency] || "#8a93a6", weight: 1.5,
-                    dashArray: "5 5", fillOpacity: 0.08 };
+    const style = { radius: g.radius, color: URGENCY_COLOR[g.maxUrgency] || "#787774", weight: 1.25,
+                    dashArray: "4 4", fillOpacity: 0.06 };
     if (!c) {
       c = L.circle([g.lat, g.lng], style);
       c.on("click", () => onSelect(c._topId, { fromMap: true }));
@@ -101,7 +102,7 @@ export function renderIncidents(groups) {
     c.setStyle(style);
     c.setRadius(g.radius);
     c._topId = g.topId;
-    c.unbindTooltip().bindTooltip(`<b>Incident</b> · ${g.count} reports · up to ${g.people} people`, { sticky: true });
+    c.unbindTooltip().bindTooltip(`<b>Site</b> · ${g.count} reports · up to ${g.people} people`, { sticky: true });
     if (!incidentLayer.hasLayer(c)) incidentLayer.addLayer(c);
   }
   for (const [id, c] of incidentCircles) if (!keep.has(id) && incidentLayer.hasLayer(c)) incidentLayer.removeLayer(c);

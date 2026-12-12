@@ -211,3 +211,15 @@ class IncidentOut(BaseModel):
 class ServerKeyOut(BaseModel):
     algorithm: Literal["ECDSA_P256_SHA256"] = "ECDSA_P256_SHA256"
     public_key: str                 # base64 DER (X.509 SubjectPublicKeyInfo)
+    encryption_key: str             # base64 DER P-256 key phones seal lat/lng/note to (ECIES, see security.py)
+
+
+class LoginIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class LoginOut(BaseModel):
+    token: str
+    name: str
+    expires_at: int

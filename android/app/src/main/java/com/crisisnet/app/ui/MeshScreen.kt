@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,9 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.crisisnet.app.R
 import com.crisisnet.app.data.StoredMessage
-import com.crisisnet.app.model.Needs
-import com.crisisnet.app.model.Urgency
 
 @Composable
 fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
@@ -39,46 +40,48 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
 
     LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Section("This phone", Modifier.padding(top = 16.dp)) {
+            Section(stringResource(R.string.this_phone), Modifier.padding(top = 16.dp)) {
                 Text(vm.deviceId, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 Text(
-                    if (!running) "Mesh is off (turn it on in Settings)"
-                    else if (peers.isEmpty()) "Looking for nearby phones…"
-                    else "Connected to: ${peers.joinToString(", ")}",
+                    if (!running) stringResource(R.string.mesh_off)
+                    else if (peers.isEmpty()) stringResource(R.string.looking_nearby)
+                    else stringResource(R.string.connected_to, peers.joinToString(", ")),
                     color = if (peers.isEmpty()) Palette.Muted else Palette.Ok,
                 )
-                Text(
-                    "Carrying ${carried.size} message(s) · ${carried.count { it.delivered }} delivered · " +
-                        "${live.count { it.kind == "ACK" }} ACK(s)",
-                )
-                Text(
-                    "Tip: in airplane mode, switch Bluetooth and Wi-Fi back on. Phones connect within ~50–100 m.",
-                    color = Palette.Muted, fontSize = 12.sp,
-                )
+                Text(stringResource(R.string.carrying, carried.size, carried.count { it.delivered }, live.count { it.kind == "ACK" }))
+                Text(stringResource(R.string.tip_airplane), color = Palette.Muted, fontSize = 12.sp)
             }
         }
         item {
-            Section("Gateway (internet upload)") {
-                Text(
-                    when {
-                        relayOnly -> "Relay-only mode: this phone never uploads (demo setting)."
-                        online -> "Internet available: this phone uploads everything it carries."
-                        else -> "No internet: messages wait here until this or another phone gets online."
-                    },
-                    color = if (online && !relayOnly) Palette.Info else Palette.Muted,
-                )
-                lastSync?.let { Text("Last sync: $it", fontSize = 13.sp) }
-                Button(onClick = { vm.syncNow() }, enabled = online && !relayOnly, modifier = Modifier.fillMaxWidth()) {
-                    Text("Sync now")
+            Section(stringResource(R.string.share_title)) {
+                Text(stringResource(R.string.share_body), fontSize = 13.sp)
+                OutlinedButton(onClick = { vm.shareApp() }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.share_button))
                 }
             }
         }
-        item { Text("MESSAGES ON THIS PHONE (${live.size})", fontSize = 12.sp, color = Palette.Muted, fontWeight = FontWeight.SemiBold) }
-        if (live.isEmpty()) item { Text("Nothing yet.", color = Palette.Muted) }
+        item {
+            Section(stringResource(R.string.gateway_title)) {
+                Text(
+                    when {
+                        relayOnly -> stringResource(R.string.gw_relay_only)
+                        online -> stringResource(R.string.gw_online)
+                        else -> stringResource(R.string.gw_offline)
+                    },
+                    color = if (online && !relayOnly) Palette.Info else Palette.Muted,
+                )
+                lastSync?.let { Text(stringResource(R.string.last_sync, it), fontSize = 13.sp) }
+                Button(onClick = { vm.syncNow() }, enabled = online && !relayOnly, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.sync_now))
+                }
+            }
+        }
+        item { Text(stringResource(R.string.messages_on_phone, live.size).uppercase(), fontSize = 12.sp, color = Palette.Muted, fontWeight = FontWeight.SemiBold) }
+        if (live.isEmpty()) item { Text(stringResource(R.string.nothing_yet), color = Palette.Muted) }
         items(live, key = { it.id }) { MessageRow(it, now) }
         item {
-            Section("Mesh activity") {
-                if (log.isEmpty()) Text("No activity yet.", color = Palette.Muted)
+            Section(stringResource(R.string.mesh_activity)) {
+                if (log.isEmpty()) Text(stringResource(R.string.no_activity), color = Palette.Muted)
                 log.take(20).forEach { Text(it, fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
             }
         }
@@ -92,25 +95,26 @@ private fun MessageRow(s: StoredMessage, now: Long) {
     val msg = s.message()
     Section(
         when {
-            ack != null -> "ACK from the control room"
-            s.isMine -> "Created on this phone"
-            else -> "Relayed from ${s.receivedFrom ?: "the server"}"
+            ack != null -> stringResource(R.string.ack_from_cr)
+            s.isMine -> stringResource(R.string.created_here)
+            else -> stringResource(R.string.relayed_from, s.receivedFrom ?: stringResource(R.string.the_server))
         }
     ) {
         if (ack != null) {
             Text(ack.message, fontWeight = FontWeight.SemiBold)
-            Text("${ack.responder} · for SOS ${ack.ackFor.take(8)}… · ${ago(ack.createdAt, now)}", color = Palette.Muted, fontSize = 12.sp)
-            Text(if (s.verified) "✓ Signature verified" else "Unverified", color = if (s.verified) Palette.Ok else Palette.Muted, fontSize = 12.sp)
+            Text(stringResource(R.string.ack_meta, ack.responder, ack.ackFor.take(8), ago(ack.createdAt, now)), color = Palette.Muted, fontSize = 12.sp)
+            Text(stringResource(if (s.verified) R.string.sig_verified else R.string.unverified), color = if (s.verified) Palette.Ok else Palette.Muted, fontSize = 12.sp)
         } else if (msg != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pill(if (msg.type == "SOS") Urgency.label(msg.urgency).uppercase() else "STATUS", Palette.urgency(msg.urgency), filled = true)
-                Text(if (s.delivered) "✓ Delivered" else "⏳ Not delivered yet", color = if (s.delivered) Palette.Ok else Palette.High, fontSize = 13.sp)
+                Pill(if (msg.type == "SOS") urgencyLabel(msg.urgency).uppercase() else stringResource(R.string.status_pill), Palette.urgency(msg.urgency), filled = true)
+                Text(stringResource(if (s.delivered) R.string.delivered_short else R.string.not_delivered), color = if (s.delivered) Palette.Ok else Palette.High, fontSize = 13.sp)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (msg.type == "SOS") Text("${Needs.text(msg.needs)} · ${people(msg.peopleCount)}", fontWeight = FontWeight.SemiBold)
+                if (msg.type == "SOS") Text("${needsText(msg.needs)} · ${people(msg.peopleCount)}", fontWeight = FontWeight.SemiBold)
                 msg.note?.let { Text("“$it”") }
+                if (msg.sealed != null) Text(stringResource(R.string.sealed_info), color = Palette.Muted, fontSize = 12.sp)
                 Text(
-                    "from ${msg.originDeviceId} · ${msg.hopCount} hop(s) · ${ago(msg.createdAt, now)}",
+                    stringResource(R.string.from_meta, msg.originDeviceId, msg.hopCount, ago(msg.createdAt, now)),
                     color = Palette.Muted, fontSize = 12.sp,
                 )
             }

@@ -154,7 +154,7 @@ async def story(ctx: DemoContext) -> None:
     await ctx.sleep(7)
 
     step(6, "Control room responds",
-         "Click \"Send ACK\" on the highlighted SOS. If nobody does, the demo sends one in 12 seconds.",
+         "Click \"Send reply\" on the highlighted SOS. If nobody does, the demo sends one in 12 seconds.",
          at=3, waiting_for_ack=True)
     ack = None
     for _ in range(int(24 * ctx.pace)):

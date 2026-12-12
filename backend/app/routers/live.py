@@ -4,6 +4,7 @@ import contextlib
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
+from app.auth import ws_operator
 from app.clock import now_ms
 from app.live import hub
 
@@ -20,10 +21,13 @@ async def _drain(ws: WebSocket) -> None:
 
 
 @router.websocket("/ws")
-async def live_feed(ws: WebSocket, now: int = Depends(now_ms)) -> None:
+async def live_feed(ws: WebSocket, now: int = Depends(now_ms), operator: str | None = Depends(ws_operator)) -> None:
     """Push events to the dashboard. On (re)connect the client should refetch
     full state via REST, then apply events. A {"type":"resync"} event means the
-    client fell behind and must refetch."""
+    client fell behind and must refetch. Needs an operator token (?token=)."""
+    if operator is None:
+        await ws.close(code=4401)  # before accept: the handshake is refused
+        return
     await ws.accept()
     sub = hub.subscribe()
     reader = asyncio.create_task(_drain(ws))

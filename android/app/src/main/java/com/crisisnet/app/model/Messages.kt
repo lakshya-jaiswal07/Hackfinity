@@ -28,6 +28,9 @@ data class MeshMessage(
     @SerialName("relay_path") val relayPath: List<String> = emptyList(),
     val signature: String? = null,
     @SerialName("public_key") val publicKey: String? = null,
+    // lat/lng/note encrypted to the control room (see security/Sealer.kt). When set, the
+    // plaintext lat/lng are 0 and note is null, so relaying phones can't read where the victim is.
+    val sealed: String? = null,
 )
 
 /** "Help is coming": created and signed by the control room, spread back through the mesh. */
@@ -65,8 +68,13 @@ data class SyncResponse(
 )
 
 @Serializable
-data class ServerKey(val algorithm: String, @SerialName("public_key") val publicKey: String)
+data class ServerKey(
+    val algorithm: String,
+    @SerialName("public_key") val publicKey: String,
+    @SerialName("encryption_key") val encryptionKey: String? = null,
+)
 
+/** English labels, for logs. The screens use translated labels (ui/Labels.kt). */
 object Needs {
     val ALL = listOf("MEDICAL", "TRAPPED", "FOOD_WATER", "EVACUATION", "SHELTER", "OTHER")
     private val LABEL = mapOf(

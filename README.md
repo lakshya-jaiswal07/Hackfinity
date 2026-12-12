@@ -37,6 +37,11 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 - **Signing**: each SOS is signed with a key kept in the Android Keystore. ACKs signed with a different key than the control room's are dropped, so a fake "help is coming" can't spread.
 - **Mesh screen**: who is nearby, what this phone carries, the gateway state, a live activity log, and **Sync now**. **Settings**: server URL, mesh on/off, **relay-only mode** (makes a phone act offline, for demos).
 
+- **Encrypted location**: once the phone has been online once, its SOS location and note are encrypted for the control room. Phones relaying it see 🔒 instead of where the person is.
+- **SMS fallback**: no data but a text can get out? The SOS is also sent as one compact SMS to the control room's number (Settings → SMS fallback, or `-PsmsNumber=+91...`). An "Also send by SMS" button works too, even without the SMS permission.
+- **Share the app offline**: Mesh → *Share the app* sends the APK to a phone next to you over Quick Share / Bluetooth, no internet or Play Store needed.
+- **Hindi**: the whole app is in English and Hindi, with icons on every need. Switch in Settings → Language (Android 13+) or via the phone's language.
+
 **On the server**
 - **`POST /sync`**: one batch upload per gateway. Each message is checked on its own: a bad one is rejected with a reason and the rest still go in. The same SOS arriving through 5 phones is stored once, and each new route is recorded as a *sighting*. Re-sending a batch changes nothing.
 - **ACKs back into the mesh**: every gateway gets all live ACKs since its last sync. A cursor based on server time means no gaps and no repeats.
@@ -44,6 +49,9 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 - **Triage score 0–100** with readable reasons, e.g. `Critical +50 · Trapped +15 · Medical +15 · 3 people +6 · waiting 40 min +4`. The list can sort by it.
 - **Signature check**: every SOS is shown as ✓ Verified sender, Unsigned, ⚠ Signature invalid (changed on the way) or ⚠ Device key changed. Bad signatures are flagged but never dropped, because a real SOS must never be lost.
 - **Status flow**: open → acknowledged → dispatched → resolved (forward only).
+
+- **Operator login**: everything except the phones' endpoints needs a login (`OPERATOR_PASSWORD`). Without it nobody can read victims' locations, send a fake "help is coming", or wipe the data.
+- **SMS webhook**: `POST /api/v1/sms/inbound?key=...` takes Twilio's webhook (or JSON from any SMS-gateway app) and stores the SOS through the normal sync rules.
 
 **On the dashboard**
 - Live map with pins coloured by urgency, a list ranked by triage, KPIs, and filters. Updates arrive over WebSocket without refreshing.
@@ -59,9 +67,10 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 ```powershell
 cd backend
 python -m venv .venv; .venv\Scripts\activate; pip install -r requirements.txt
+$env:OPERATOR_PASSWORD="choose-one"; $env:DEMO_MODE="true"   # optional; without a password one is printed in the log
 uvicorn app.main:app --port 8000
 ```
-Open **http://127.0.0.1:8000/**. Tests: `pytest`. If you ran an older version before, delete `backend/crisisnet.db` first (the schema changed).
+Open **http://127.0.0.1:8000/** and log in with any name and the operator password. Tests: `pytest`. If you ran an older version before, delete `backend/crisisnet.db` first (the schema changed).
 
 **Android app** (Android Studio, or the command line):
 ```bash

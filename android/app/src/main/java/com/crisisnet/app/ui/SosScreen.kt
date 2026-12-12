@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.stringResource
+import com.crisisnet.app.R
 import com.crisisnet.app.data.SosDraft
 import com.crisisnet.app.model.Needs
 import com.crisisnet.app.model.Urgency
@@ -51,6 +53,7 @@ fun SosScreen(vm: MainViewModel, modifier: Modifier) {
     val fix by vm.fix.collectAsStateWithLifecycle()
     val locating by vm.locating.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
+    val smsNumber by vm.smsNumber.collectAsStateWithLifecycle()
 
     // My most recent SOS that is still alive, its ACKs, and whether I already said I'm safe.
     val mine = remember(messages, now) {
@@ -69,31 +72,36 @@ fun SosScreen(vm: MainViewModel, modifier: Modifier) {
         StatusRow(peers.size, online, relayOnly)
 
         if (mine != null && mySos != null) {
-            Section("Your SOS · ${ago(mySos.createdAt, now)}") {
-                Text("${Urgency.label(mySos.urgency)} · ${Needs.text(mySos.needs)} · ${people(mySos.peopleCount)}", fontWeight = FontWeight.SemiBold)
+            Section(stringResource(R.string.your_sos, ago(mySos.createdAt, now))) {
+                Text("${urgencyLabel(mySos.urgency)} · ${needsText(mySos.needs)} · ${people(mySos.peopleCount)}", fontWeight = FontWeight.SemiBold)
                 when {
-                    mine.delivered -> Text("✓ Delivered to the rescue control room", color = Palette.Ok)
-                    peers.isNotEmpty() -> Text("Passing it to ${peers.size} nearby phone(s)…", color = Palette.High)
-                    else -> Text("Waiting for a nearby phone or internet. Keep the app open.", color = Palette.High)
+                    mine.delivered -> Text(stringResource(R.string.delivered_cr), color = Palette.Ok)
+                    peers.isNotEmpty() -> Text(stringResource(R.string.passing_to, peers.size), color = Palette.High)
+                    else -> Text(stringResource(R.string.waiting_phone), color = Palette.High)
+                }
+                if (!mine.delivered && smsNumber.isNotBlank()) {
+                    OutlinedButton(onClick = { vm.sendBySms(mySos) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.send_by_sms))
+                    }
                 }
                 acks.forEach { s ->
                     val a = s.ack() ?: return@forEach
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0F2A17))) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Help is coming", color = Palette.Ok, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(stringResource(R.string.help_coming), color = Palette.Ok, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Text(a.message, fontSize = 16.sp)
-                            Text("— ${a.responder} · ${ago(a.createdAt, now)}", color = Palette.Muted, fontSize = 12.sp)
+                            Text(stringResource(R.string.ack_by, a.responder, ago(a.createdAt, now)), color = Palette.Muted, fontSize = 12.sp)
                             Text(
-                                if (s.verified) "✓ Signed by the control room" else "Not yet verified (control-room key not downloaded)",
+                                stringResource(if (s.verified) R.string.signed_cr else R.string.not_verified),
                                 color = if (s.verified) Palette.Ok else Palette.Muted, fontSize = 12.sp,
                             )
                         }
                     }
                 }
                 if (markedSafe) {
-                    Text("You told rescuers you are safe.", color = Palette.Ok)
+                    Text(stringResource(R.string.told_safe), color = Palette.Ok)
                 } else {
-                    OutlinedButton(onClick = { vm.imSafe(mySos) }, modifier = Modifier.fillMaxWidth()) { Text("I'm safe now") }
+                    OutlinedButton(onClick = { vm.imSafe(mySos) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.im_safe)) }
                 }
             }
         }
@@ -101,8 +109,8 @@ fun SosScreen(vm: MainViewModel, modifier: Modifier) {
         SosForm(
             locationText = when {
                 fix != null -> "%.5f, %.5f · ±%d m".format(fix!!.lat, fix!!.lng, fix!!.accuracyM.toInt())
-                locating -> "Getting GPS fix…"
-                else -> "No GPS fix yet"
+                locating -> stringResource(R.string.getting_gps)
+                else -> stringResource(R.string.no_gps)
             },
             hasFix = fix != null,
             onRefreshLocation = { vm.refreshLocation() },
@@ -111,8 +119,7 @@ fun SosScreen(vm: MainViewModel, modifier: Modifier) {
         )
 
         Text(
-            "Works without mobile network: your SOS hops from phone to phone over Bluetooth / Wi-Fi " +
-                "until one phone has internet and delivers it.",
+            stringResource(R.string.works_offline),
             color = Palette.Muted, fontSize = 13.sp,
         )
     }
@@ -132,33 +139,33 @@ private fun SosForm(
     var people by rememberSaveable { mutableIntStateOf(1) }
     var note by rememberSaveable { mutableStateOf("") }
 
-    Section(if (again) "Send another SOS" else "Send an SOS") {
-        Text("How urgent?")
+    Section(stringResource(if (again) R.string.send_another else R.string.send_an_sos)) {
+        Text(stringResource(R.string.how_urgent))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Urgency.CRITICAL, Urgency.HIGH, Urgency.MEDIUM).forEach { u ->
                 val color = Palette.urgency(u)
                 FilterChip(
                     selected = urgency == u,
                     onClick = { urgency = u },
-                    label = { Text(Urgency.label(u)) },
+                    label = { Text(urgencyLabel(u)) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = color, selectedLabelColor = Color.Black),
                 )
             }
         }
 
-        Text("What do you need?")
+        Text(stringResource(R.string.what_need))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Needs.ALL.forEach { n ->
                 FilterChip(
                     selected = n in needs,
                     onClick = { needs = if (n in needs) needs - n else needs + n },
-                    label = { Text(Needs.label(n)) },
+                    label = { Text("${needIcon(n)} ${needLabel(n)}", fontSize = 16.sp) },
                 )
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("People with you", Modifier.weight(1f))
+            Text(stringResource(R.string.people_with_you), Modifier.weight(1f))
             OutlinedButton(onClick = { if (people > 1) people-- }) { Text("−") }
             Text("$people", Modifier.padding(horizontal = 16.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = { if (people < 99) people++ }) { Text("+") }
@@ -167,14 +174,14 @@ private fun SosForm(
         OutlinedTextField(
             value = note,
             onValueChange = { note = it.take(200) },
-            label = { Text("Short note (optional)") },
+            label = { Text(stringResource(R.string.short_note)) },
             supportingText = { Text("${note.length} / 200") },
             modifier = Modifier.fillMaxWidth(),
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("📍 $locationText", Modifier.weight(1f), color = if (hasFix) Color.Unspecified else Palette.High)
-            IconButton(onClick = onRefreshLocation) { Icon(Icons.Filled.Refresh, "Refresh location") }
+            IconButton(onClick = onRefreshLocation) { Icon(Icons.Filled.Refresh, stringResource(R.string.refresh_location)) }
         }
 
         Spacer(Modifier.height(4.dp))
@@ -186,7 +193,7 @@ private fun SosForm(
             enabled = needs.isNotEmpty() && hasFix,
             modifier = Modifier.fillMaxWidth().height(64.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Palette.Critical),
-        ) { Text("SEND SOS", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-        if (needs.isEmpty()) Text("Pick at least one need.", color = Palette.Muted, fontSize = 12.sp)
+        ) { Text(stringResource(R.string.send_sos_button), fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        if (needs.isEmpty()) Text(stringResource(R.string.pick_need), color = Palette.Muted, fontSize = 12.sp)
     }
 }

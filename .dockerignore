@@ -3,5 +3,6 @@
 **/*.db
 **/.env
 **/server_key.pem
+**/server_enc_key.pem
 **/.pytest_cache
 android

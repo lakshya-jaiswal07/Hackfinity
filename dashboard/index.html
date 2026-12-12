@@ -4,106 +4,109 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>CrisisNet · Control Room</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23ff453a'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='2' width='12' height='12' rx='2' fill='%23111'/%3E%3Crect x='6' y='5' width='4' height='6' fill='%23F7F6F3'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
         integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-name">CrisisNet</span>
-      <span class="brand-sub">Control Room</span>
+  <header class="masthead">
+    <div class="wordmark">
+      <span class="wordmark-name">CrisisNet</span>
+      <span class="wordmark-sub">Control room</span>
     </div>
 
-    <div class="kpis" id="kpis" aria-live="polite">
-      <div class="kpi kpi-alert"><span class="kpi-value" id="kpi-critical">–</span><span class="kpi-label">Critical, no response</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-open">–</span><span class="kpi-label">Open</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-ack">–</span><span class="kpi-label">Acknowledged</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-dispatched">–</span><span class="kpi-label">Dispatched</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-resolved">–</span><span class="kpi-label">Resolved</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-people">–</span><span class="kpi-label">People affected</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-incidents">–</span><span class="kpi-label">Multi-report incidents</span></div>
-      <div class="kpi"><span class="kpi-value" id="kpi-hops">–</span><span class="kpi-label">Avg mesh hops</span></div>
-    </div>
-
-    <div class="topbar-right">
+    <div class="masthead-right">
+      <div class="conn" id="conn" data-state="connecting"><span class="conn-dot"></span><span class="conn-text">Connecting</span></div>
       <div class="demo-wrap">
-        <button class="icon-btn demo-btn" id="demo-btn" hidden title="Presentation scenarios">Demo ▾</button>
-        <div class="demo-menu" id="demo-menu" hidden>
-          <button data-demo="story">▶ Relay story (Asha → Ravi → Meera)</button>
-          <button data-demo="flood?count=40&amp;duration_s=60">▶ Flood: 40 SOS over 1 min</button>
-          <button data-demo="stop">■ Stop scenario</button>
-          <hr />
-          <button data-demo="reset" class="danger">Reset all data</button>
+        <button class="text-btn" id="demo-btn" hidden aria-haspopup="true">Demo</button>
+        <div class="menu" id="demo-menu" hidden>
+          <button data-demo="story"><span class="menu-k">Story</span>Relay: Asha to Ravi to Meera</button>
+          <button data-demo="flood?count=40&amp;duration_s=60"><span class="menu-k">Flood</span>40 reports over one minute</button>
+          <button data-demo="stop"><span class="menu-k">Stop</span>End the running scenario</button>
+          <button data-demo="reset" class="danger"><span class="menu-k">Reset</span>Delete all reports</button>
         </div>
       </div>
-      <button class="icon-btn" id="sound-toggle" title="Sound alert for new critical SOS" aria-pressed="false">Sound: off</button>
-      <div class="conn" id="conn" data-state="connecting"><span class="conn-dot"></span><span class="conn-text">Connecting…</span></div>
+      <button class="text-btn" id="sound-toggle" aria-pressed="false" title="Sound alert for new critical reports">Sound off</button>
+      <button class="text-btn" id="logout-btn" hidden title="Log out">Log out</button>
     </div>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar">
+  <section class="tally" id="kpis" aria-live="polite" aria-label="Situation">
+    <div class="tally-cell tally-alert"><span class="tally-n" id="kpi-critical">–</span><span class="tally-l">Critical, no reply yet</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-open">–</span><span class="tally-l">Open</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-ack">–</span><span class="tally-l">Acknowledged</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-dispatched">–</span><span class="tally-l">Dispatched</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-resolved">–</span><span class="tally-l">Resolved</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-people">–</span><span class="tally-l">People reported</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-incidents">–</span><span class="tally-l">Multi-report sites</span></div>
+    <div class="tally-cell"><span class="tally-n" id="kpi-hops">–</span><span class="tally-l">Avg phone hops</span></div>
+  </section>
+
+  <main class="desk">
+    <aside class="queue">
+      <div class="queue-head">
+        <h1 class="queue-title">Queue</h1>
+        <span class="queue-count" id="list-count">Loading</span>
+      </div>
       <div class="filters">
-        <input type="search" id="search" placeholder="Search note, need, device…" autocomplete="off" />
-        <div class="chip-row" id="filter-status" role="group" aria-label="Status filter">
+        <input type="search" id="search" placeholder="Search notes, needs, devices" autocomplete="off" aria-label="Search reports" />
+        <div class="filter-row" id="filter-status" role="group" aria-label="Status filter">
           <button class="chip on" data-status="open">Open</button>
-          <button class="chip on" data-status="acknowledged">Ack'd</button>
+          <button class="chip on" data-status="acknowledged">Acknowledged</button>
           <button class="chip on" data-status="dispatched">Dispatched</button>
           <button class="chip" data-status="resolved">Resolved</button>
         </div>
-        <div class="chip-row" id="filter-urgency" role="group" aria-label="Urgency filter">
+        <div class="filter-row" id="filter-urgency" role="group" aria-label="Urgency filter">
           <button class="chip on u0" data-urgency="0">Critical</button>
           <button class="chip on u1" data-urgency="1">High</button>
           <button class="chip on u2" data-urgency="2">Medium</button>
-          <button class="chip on chip-status" data-show-status="1" title="STATUS updates sent by people in the field">Updates</button>
+          <button class="chip on" data-show-status="1" title="Updates sent by people in the field">Updates</button>
+        </div>
+        <div class="sort" role="group" aria-label="Sort order">
+          <span>Order by</span>
+          <button class="sort-btn on" data-sort="triage" title="Highest priority score first">Priority</button>
+          <button class="sort-btn" data-sort="urgency" title="Most urgent first, then oldest">Urgency, oldest first</button>
         </div>
       </div>
-      <div class="list-head">
-        <span id="list-count">Loading…</span>
-        <span class="sort" role="group" aria-label="Sort order">Sort
-          <button class="sort-btn on" data-sort="triage" title="Highest triage score first">Triage</button>
-          <button class="sort-btn" data-sort="urgency" title="Most urgent first, then oldest">Urgency</button>
-        </span>
-      </div>
-      <ul class="sos-list" id="sos-list"></ul>
+      <ol class="ledger" id="sos-list"></ol>
     </aside>
 
     <section class="map-wrap">
       <div id="map"></div>
-      <button class="map-btn" id="fit-btn" title="Zoom to all visible SOS">Fit all</button>
-      <div class="legend">
+      <button class="map-btn" id="fit-btn" title="Zoom to every report in the queue">Fit all</button>
+      <div class="legend" aria-label="Map legend">
         <div><span class="lg-dot u0"></span>Critical</div>
         <div><span class="lg-dot u1"></span>High</div>
         <div><span class="lg-dot u2"></span>Medium</div>
-        <div><span class="lg-dot ring-ack"></span>Acknowledged</div>
-        <div><span class="lg-dot ring-disp"></span>Dispatched</div>
-        <div><span class="lg-dot resolved"></span>Resolved</div>
-        <div><span class="lg-dot status"></span>Status update</div>
-        <div><span class="lg-ring"></span>Incident (2+ reports)</div>
+        <div><span class="lg-dot ring"></span>Replied to</div>
+        <div><span class="lg-dot hollow"></span>Resolved</div>
+        <div><span class="lg-dot update"></span>Field update</div>
+        <div><span class="lg-site"></span>Site, 2+ reports</div>
       </div>
 
-      <div class="demo-overlay" id="demo-overlay" hidden>
-        <div class="demo-head">
-          <span class="demo-tag">DEMO</span>
-          <span id="demo-progress"></span>
-          <button class="icon-btn" id="demo-close" title="Hide">✕</button>
+      <div class="narrator" id="demo-overlay" hidden>
+        <div class="narrator-head">
+          <span class="tag tag-ink">Demo</span>
+          <span class="narrator-progress" id="demo-progress"></span>
+          <button class="icon-btn" id="demo-close" aria-label="Hide narration"></button>
         </div>
-        <div class="demo-progress-track"><div class="demo-bar" id="demo-bar"></div></div>
-        <div class="demo-chain" id="demo-chain"></div>
-        <div class="demo-title" id="demo-title"></div>
-        <div class="demo-text" id="demo-text"></div>
-        <div class="demo-phone" id="demo-phone" hidden></div>
+        <div class="narrator-track"><div class="narrator-bar" id="demo-bar"></div></div>
+        <div class="chain" id="demo-chain"></div>
+        <div class="narrator-title" id="demo-title"></div>
+        <div class="narrator-text" id="demo-text"></div>
+        <div class="handset" id="demo-phone" hidden></div>
       </div>
 
-      <aside class="detail" id="detail" hidden>
-        <div class="detail-head">
+      <aside class="sheet" id="detail" hidden aria-label="Report details">
+        <div class="sheet-head">
           <div id="detail-badges"></div>
-          <button class="icon-btn" id="detail-close" title="Close (Esc)">✕</button>
+          <button class="icon-btn" id="detail-close" aria-label="Close (Esc)"></button>
         </div>
-        <div class="detail-scroll">
+        <div class="sheet-scroll">
           <div id="detail-body"></div>
           <div id="detail-actions"></div>
           <div id="detail-extra"></div>
@@ -113,6 +116,20 @@
   </main>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <div class="login" id="login" hidden>
+    <form class="login-card" id="login-form">
+      <div class="login-mark">CrisisNet</div>
+      <h2 class="login-title">Control room sign-in</h2>
+      <p class="login-note">Reports here hold people's exact locations. Operators only.</p>
+      <label for="login-name">Your name, as shown on replies</label>
+      <input id="login-name" maxlength="128" required autocomplete="username" />
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" required autocomplete="current-password" />
+      <p class="login-error" id="login-error" role="alert"></p>
+      <button type="submit" class="btn btn-ink">Sign in</button>
+    </form>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

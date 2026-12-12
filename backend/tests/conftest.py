@@ -6,6 +6,8 @@ from typing import Any
 
 os.environ["SERVER_KEY_SEED"] = "test-server-key"  # deterministic ACK-signing key, no file written
 os.environ["DEMO_MODE"] = "true"
+os.environ["OPERATOR_PASSWORD"] = "test-pass"
+os.environ["SMS_WEBHOOK_KEY"] = "test-sms-key"
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
+from app.auth import issue_token
 from app.clock import get_clock, now_ms
 from app.db import Base, get_db, get_session_factory, make_engine
 from app.main import app
@@ -42,16 +45,34 @@ def clock() -> FakeClock:
     return FakeClock()
 
 
+# TEST_DATABASE_URL=postgresql://... runs the whole suite against a real Postgres (tables are
+# dropped and recreated for every test, so never point it at a database with real data).
+TEST_DB = os.environ.get("TEST_DATABASE_URL", "")
+
+
 @pytest.fixture
 def session_factory() -> Iterator[sessionmaker[Session]]:
-    engine = make_engine("sqlite://", poolclass=StaticPool)
+    from app.config import Settings
+    engine = (make_engine(Settings(database_url=TEST_DB).database_url) if TEST_DB
+              else make_engine("sqlite://", poolclass=StaticPool))
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    if TEST_DB:
+        Base.metadata.drop_all(engine)
     engine.dispose()
 
 
 @pytest.fixture
-def client(session_factory: sessionmaker[Session], clock: FakeClock) -> Iterator[TestClient]:
+def client(anon: TestClient, clock: FakeClock) -> TestClient:
+    """A client logged in as an operator (most tests act as the control room)."""
+    anon.headers["Authorization"] = f"Bearer {issue_token('tester', clock.t)[0]}"
+    return anon
+
+
+@pytest.fixture
+def anon(session_factory: sessionmaker[Session], clock: FakeClock) -> Iterator[TestClient]:
+    """A client with no login: a phone, or an attacker."""
     def _db() -> Iterator[Session]:
         db = session_factory()
         try:

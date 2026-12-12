@@ -5,6 +5,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import require_operator
 from app.clock import get_clock
 from app.config import get_settings
 from app.db import get_session_factory
@@ -28,7 +29,7 @@ def demo_state() -> dict:
     return {"enabled": get_settings().demo_mode, "running": runner.current}
 
 
-@router.post("/story", dependencies=[Depends(_require_demo)])
+@router.post("/story", dependencies=[Depends(require_operator), Depends(_require_demo)])
 async def play_story(
     pace: float = Query(1.0, ge=0, le=5, description="1 = presentation speed, 0 = instant"),
     wait: bool = Query(False, description="respond only when the scenario has finished"),
@@ -40,7 +41,7 @@ async def play_story(
     return {"started": "story"}
 
 
-@router.post("/flood", dependencies=[Depends(_require_demo)])
+@router.post("/flood", dependencies=[Depends(require_operator), Depends(_require_demo)])
 async def play_flood(
     count: int = Query(40, ge=1, le=500),
     duration_s: float = Query(60, ge=0, le=1800),
@@ -54,13 +55,13 @@ async def play_flood(
     return {"started": "flood"}
 
 
-@router.post("/stop", dependencies=[Depends(_require_demo)])
+@router.post("/stop", dependencies=[Depends(require_operator), Depends(_require_demo)])
 async def stop() -> dict:
     await runner.stop()
     return {"stopped": True}
 
 
-@router.post("/reset", dependencies=[Depends(_require_demo)])
+@router.post("/reset", dependencies=[Depends(require_operator), Depends(_require_demo)])
 async def reset(factory: sessionmaker[Session] = Depends(get_session_factory)) -> dict:
     """Stop any scenario and delete ALL data."""
     await runner.stop()

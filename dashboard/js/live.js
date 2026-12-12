@@ -1,7 +1,7 @@
 // WebSocket live feed with automatic reconnect (exponential backoff) and a
 // watchdog: the server pings every 25 s, so 60 s of silence = dead connection.
 
-import { WS_URL } from "./api.js";
+import { getToken, wsUrl } from "./api.js";
 
 export function connectLive({ onEvent, onStatus }) {
   let ws = null;
@@ -14,8 +14,9 @@ export function connectLive({ onEvent, onStatus }) {
   };
 
   function open() {
+    if (!getToken()) { setTimeout(open, 1000); return; } // wait for login
     onStatus("connecting");
-    ws = new WebSocket(WS_URL);
+    ws = new WebSocket(wsUrl());
     ws.onopen = () => { delay = 1000; kick(); onStatus("live"); };
     ws.onmessage = (e) => {
       kick();

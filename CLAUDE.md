@@ -23,8 +23,8 @@ Android (from `android/`; Gradle 8.14 needs JDK 17–21, so use Android Studio's
 ```bash
 JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew testDebugUnitTest assembleDebug [-PserverUrl=http://<host>:8000]
 ```
-The unit tests share the signing test vector with `backend/tests/test_signing.py`; `SigningTest` writes `app/build/android_signed_message.json`, which is copied to `backend/tests/fixtures/` (cross-language check).
-Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgres-ready), `SERVER_KEY_SEED`, `DEMO_MODE`, `INCIDENT_RADIUS_M`, `INCIDENT_WINDOW_MS`, `ACK_TTL_HOURS`, `FUTURE_SKEW_MS`, `MAX_BATCH`.
+The unit tests share the signing test vector with `backend/tests/test_signing.py`; `SigningTest` writes `app/build/android_signed_message.json` and `SealerTest` writes `app/build/android_sealed_message.json`, which are copied to `backend/tests/fixtures/` (cross-language checks).
+Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgres-ready), `SERVER_KEY_SEED`, `DEMO_MODE` (default off), `OPERATOR_PASSWORD`, `AUTH_SECRET`, `TOKEN_TTL_HOURS`, `SMS_WEBHOOK_KEY`, `INCIDENT_RADIUS_M`, `INCIDENT_WINDOW_MS`, `ACK_TTL_HOURS`, `FUTURE_SKEW_MS`, `MAX_BATCH`.
 
 ## Message contract (summary; the full version is in docs/API_CONTRACT.md)
 - Mesh message: `id` (UUID from the origin phone, the global dedup key), `type` SOS|STATUS, `ref_id?` (STATUS → SOS), `origin_device_id`, `lat`, `lng`, `accuracy_m`, `urgency` 0/1/2 (required for SOS), `needs[]` (MEDICAL, TRAPPED, FOOD_WATER, EVACUATION, SHELTER, OTHER; ≥1 for SOS), `people_count` ≥1, `note?` ≤200, `created_at`, `expires_at` (epoch ms), `hop_count`, `max_hops`=10, `relay_path[]` (origin first; each device appends itself on receipt), `signature?`, `public_key?` (ECDSA P-256, netstring canonical bytes; verified on sync → `signature_status`, device keys pinned on first use; bad signatures flagged, never dropped).
@@ -48,4 +48,5 @@ Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgre
 2. **Phase 2, dashboard + realtime**: ✅ done (WebSocket feed, Leaflet map with urgency/status pins, Acknowledge/Dispatch/Resolve, toasts, filters, deep links `#sos=<id>`).
 3. **Phase 3, Android app**: ✅ done (Nearby mesh with inventory gossip, Room store-and-forward, WorkManager gateway sync, SOS/Mesh/Settings screens, "Help is coming" ACK card).
 4. **Phase 4**: ✅ done (incidents within 150 m / 2 h, triage score 0–100 with reasons, ECDSA signing both ways, demo mode, Dockerfile + render.yaml).
+5. **Post-review hardening**: ✅ done (operator login on all control-room endpoints + WS, sealed lat/lng/note, SMS fallback webhook + phone sender, share-the-APK button, Hindi UI). Contract v1.3.
 Next ideas (not started; ask first): Alembic migrations, a shared broker for multi-worker live feed, offline map tiles on the phone.

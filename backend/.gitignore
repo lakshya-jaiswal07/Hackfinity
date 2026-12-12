@@ -4,3 +4,4 @@ __pycache__/
 .env
 .pytest_cache/
 server_key.pem
+server_enc_key.pem

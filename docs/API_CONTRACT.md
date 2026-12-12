@@ -1,4 +1,4 @@
-# CrisisNet API Contract — v1.2
+# CrisisNet API Contract — v1.3
 
 **This file is the source of truth for the Android app and the dashboard.** If the code and this file disagree, raise it. Don't guess.
 
@@ -7,6 +7,7 @@
 - **Every timestamp is epoch milliseconds (UTC, integer).**
 - Unknown fields in a mesh message are ignored. You can add fields on the phone without breaking the server.
 - Interactive docs are at `/docs` while the server is running.
+- **Operator login (v1.3):** `/sos/*`, `/incidents/*`, `/stats`, the demo actions and `WS /ws` need `Authorization: Bearer <token>` from `POST /auth/login` (`401` otherwise). Phones never log in: `/sync`, `/server-key`, `/health` and the SMS webhook (its own `?key=`) stay open. See section 9.
 
 ---
 
@@ -56,6 +57,7 @@
   "public_key": null
 }
 ```
+Optional `sealed` (v1.3): `lat`, `lng` and `note` encrypted to the control room, so relaying phones can't read them. When present, the plaintext `lat`/`lng` are `0` and `note` is absent; the server decrypts before validating and checking the signature (which covers the plaintext). A blob that fails to decrypt is `rejected` as `invalid`. Format in section 10.
 
 ## 2. ACK (server → mesh)
 
@@ -250,7 +252,7 @@ Counts cover `type = SOS` only.
 
 ### `WS /ws` — live feed (dashboard)
 
-`ws://<host>/api/v1/ws` (`wss://` behind TLS). Server → client JSON events. Anything the client sends is ignored.
+`ws://<host>/api/v1/ws?token=<operator token>` (`wss://` behind TLS). Without a valid token the handshake is refused (close code 4401). Server → client JSON events. Anything the client sends is ignored.
 
 | event | payload | sent when |
 |---|---|---|
@@ -276,8 +278,9 @@ Phones can use `server_time` to estimate their clock offset.
 
 ### `GET /server-key`
 ```json
-{ "algorithm": "ECDSA_P256_SHA256", "public_key": "MFkwEwYHKoZIzj0CAQYIKoZI..." }
+{ "algorithm": "ECDSA_P256_SHA256", "public_key": "MFkwEwYHKoZIzj0CAQYIKoZI...", "encryption_key": "MFkwEwYHKoZIzj0CAQYIKoZI..." }
 ```
+`encryption_key` (v1.3) is a separate P-256 key that phones seal `lat`/`lng`/`note` to (section 10). It can be built into the app with `-PserverEncKey=...`.
 The control room's public key. A phone saves it on every gateway sync (it can also be built into the app with `-PserverKey=...`). A phone that holds the key drops any ACK that wasn't signed with it, so nobody in the mesh can fake "help is coming". A phone that has never been online and has no built-in key shows ACKs as *unverified*. The key is deliberately **not** passed phone to phone, because a key received from a stranger proves nothing. It is stable while `SERVER_KEY_SEED` (or the key file) stays the same.
 
 ### Incidents
@@ -307,6 +310,7 @@ Reports close together are grouped into an **incident** (section 7).
 - `404`: unknown SOS id. `409`: invalid status transition. `413`: more than 500 messages in one `/sync`.
 
 ## 5. Changelog
+- **v1.3**: operator login (`POST /auth/login`, `GET /auth/me`, bearer token on control-room endpoints and `?token=` on `WS /ws`), optional `sealed` field on mesh messages, `encryption_key` on `GET /server-key`, SMS fallback webhook `POST /sms/inbound`. Phones built for v1.2 keep working unchanged.
 - **v1.2 (Phases 3 + 4)**: signatures are now verified (`signature_status`), ACKs carry a server `signature`, new `GET /server-key`, incidents (`incident_id`, `incident_size`, `/incidents`), triage (`triage_score`, `triage_reasons`, `sort=triage`), stats `incidents` and `verified`, demo endpoints and the `reset` / `demo.*` live events. All additions are backwards compatible.
 - **v1.1 (Phase 2)**: added the `WS /ws` live feed. The REST API is unchanged.
 - **v1 (Phase 1)**: initial contract. Additions to the original draft: `ref_id` (STATUS), `updated_at`, `rejected[].detail`, `type` filter on `GET /sos`, the half-open ACK window, and sighting dedupe by (gateway, relay_path).
@@ -357,7 +361,7 @@ Bad signatures are **flagged, never dropped**: in a disaster, a possibly-real SO
 
 ## 8. Demo mode (`DEMO_MODE=true`)
 
-Scripted scenarios that go through the **real** `/sync` code path, so everything on the dashboard is genuine. All return `404` when demo mode is off.
+Scripted scenarios that go through the **real** `/sync` code path, so everything on the dashboard is genuine. Off by default (`DEMO_MODE=false`). The actions need an operator token (`401`) and return `404` when demo mode is off.
 
 | endpoint | what it does |
 |---|---|
@@ -366,3 +370,26 @@ Scripted scenarios that go through the **real** `/sync` code path, so everything
 | `POST /demo/flood?count=40&duration_s=60` | Many SOS trickle in through several gateways, with duplicates, incidents, STATUS updates and one tampered message. |
 | `POST /demo/stop` | Stops the running scenario. |
 | `POST /demo/reset` | Stops the scenario and **deletes all data**. Sends the `reset` live event. |
+
+## 9. Operator login
+
+`POST /auth/login` with `{"name": "Priya", "password": "..."}` returns `{"token": "...", "name": "Priya", "expires_at": 1765..}` or `401` (wrong password); `429` after 10 failures from one client in 5 minutes. The password is `OPERATOR_PASSWORD` (if unset, a random one is generated and printed in the server log at startup). Tokens are HMAC-signed `<name_b64>.<expires_ms>.<mac>`, valid `TOKEN_TTL_HOURS` (default 12). `GET /auth/me` returns `{"name": ...}` for a valid token.
+
+## 10. Sealed fields (location + note encryption)
+
+ECIES on P-256, identical on Android (`security/Sealer.kt`) and server (`app/security.py`):
+```
+blob      = base64( 0x01 | ephemeral public point, uncompressed (65 bytes) | nonce (12 bytes) | AES-256-GCM ciphertext + 16-byte tag )
+key       = HKDF-SHA256(ikm = ECDH shared secret (x coordinate), salt = the 65-byte ephemeral point, info = "crisisnet-seal-v1", length 32)
+AAD       = the message id (UTF-8), so a blob can't be moved onto another message
+plaintext = JSON {"lat": 12.9716, "lng": 77.5946, "note": "..." }
+```
+The origin phone keeps its own message in plain text and seals it each time it sends it (once it knows `encryption_key`). Relays forward the sealed copy unchanged. `backend/tests/fixtures/android_sealed_message.json` is a blob made by the Android code (`SealerTest`), checked by `test_sealed.py`.
+
+## 11. SMS fallback
+
+`POST /sms/inbound?key=<SMS_WEBHOOK_KEY>` (`404` if the key isn't configured, `403` if wrong). Accepts Twilio's form post (`Body` field; replies with TwiML) or JSON `{"from": "...", "body": "..."}` (replies `{"ok": bool, "reply": "..."}`). The body is one SOS:
+```
+CN1|<id>|<origin_device_id>|<lat_e6>|<lng_e6>|<accuracy_m>|<urgency>|<needs>|<people>|<created_at>|<expires_at>|<signature>|<note>
+```
+`needs` = letters `M T F E S O` (MEDICAL, TRAPPED, FOOD_WATER, EVACUATION, SHELTER, OTHER); coordinates are integer micro-degrees. The note is last and may contain `|`. It is stored through the normal `/sync` rules with gateway `sms-gateway` and relay path `[origin, "sms-gateway"]`, so the same SOS arriving by SMS and by the mesh is stored once. The SMS has no room for the public key: the signature is checked against the key the device used before (pinned on first use); from an unknown device it counts as `unsigned`.

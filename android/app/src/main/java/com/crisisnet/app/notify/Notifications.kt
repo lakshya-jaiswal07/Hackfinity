@@ -22,8 +22,8 @@ object Notifications {
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_MESH, "Mesh status", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_ALERTS, "Rescue replies", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_MESH, context.getString(R.string.ch_mesh), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_ALERTS, context.getString(R.string.ch_alerts), NotificationManager.IMPORTANCE_HIGH))
     }
 
     private fun openApp(context: Context) = PendingIntent.getActivity(
@@ -34,8 +34,11 @@ object Notifications {
     fun mesh(context: Context, peers: Int, carrying: Int): Notification =
         NotificationCompat.Builder(context, CH_MESH)
             .setSmallIcon(R.drawable.ic_stat_mesh)
-            .setContentTitle("CrisisNet mesh active")
-            .setContentText(if (peers == 0) "Looking for nearby phones · carrying $carrying" else "$peers phone(s) nearby · carrying $carrying")
+            .setContentTitle(context.getString(R.string.notif_mesh_title))
+            .setContentText(
+                if (peers == 0) context.getString(R.string.notif_looking, carrying)
+                else context.getString(R.string.notif_peers, peers, carrying)
+            )
             .setOngoing(true)
             .setContentIntent(openApp(context))
             .build()
@@ -47,7 +50,7 @@ object Notifications {
         context, ack.id.hashCode(),
         NotificationCompat.Builder(context, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_mesh)
-            .setContentTitle("Help is coming")
+            .setContentTitle(context.getString(R.string.help_coming))
             .setContentText("${ack.responder}: ${ack.message}")
             .setStyle(NotificationCompat.BigTextStyle().bigText("${ack.responder}: ${ack.message}"))
             .setPriority(NotificationCompat.PRIORITY_HIGH)

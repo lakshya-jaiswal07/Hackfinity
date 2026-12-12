@@ -14,5 +14,7 @@ def health(now: int = Depends(now_ms)) -> dict:
 
 @router.get("/server-key", response_model=ServerKeyOut)
 def server_key() -> ServerKeyOut:
-    """Public key that verifies ACK signatures. Phones cache it the first time they are online."""
-    return ServerKeyOut(public_key=security.public_key_b64(security.server_key()))
+    """Public keys: one verifies ACK signatures, one is what phones encrypt location + note to.
+    Phones cache both the first time they are online."""
+    return ServerKeyOut(public_key=security.public_key_b64(security.server_key()),
+                        encryption_key=security.public_key_b64(security.encryption_key()))

@@ -1,14 +1,19 @@
 package com.crisisnet.app.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -21,9 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.crisisnet.app.R
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
@@ -31,57 +39,87 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
     val relayOnly by vm.relayOnly.collectAsStateWithLifecycle()
     val running by vm.meshRunning.collectAsStateWithLifecycle()
     val serverKey by vm.serverKey.collectAsStateWithLifecycle()
+    val serverEncKey by vm.serverEncKey.collectAsStateWithLifecycle()
+    val smsNumber by vm.smsNumber.collectAsStateWithLifecycle()
     var url by remember(serverUrl) { mutableStateOf(serverUrl) }
+    var sms by remember(smsNumber) { mutableStateOf(smsNumber) }
     var confirmClear by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf(vm.language()) }
+    // Sending in the background needs SEND_SMS; without it the SOS screen opens the SMS app instead.
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Section("Control room server") {
-            OutlinedTextField(url, { url = it }, label = { Text("Server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { vm.setServerUrl(url) }, enabled = url.startsWith("http")) { Text("Save") }
-            Text("Emulator: http://10.0.2.2:8000 · Phone on the same Wi-Fi: http://<laptop-ip>:8000 · Deployed: https://…",
-                color = Palette.Muted, fontSize = 12.sp)
+        if (vm.canPickLanguage) {
+            Section(stringResource(R.string.language)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("" to stringResource(R.string.language_system), "en" to "English", "hi" to "हिन्दी").forEach { (tag, label) ->
+                        FilterChip(
+                            selected = language == tag,
+                            onClick = { language = tag; vm.setLanguage(tag) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
         }
 
-        Section("Mesh") {
-            ToggleRow("Mesh active", "Find and relay messages for nearby phones", running) { vm.setMesh(it) }
-            ToggleRow(
-                "Relay-only mode",
-                "For demos: act as if this phone has no internet. It only passes messages on and never uploads.",
-                relayOnly,
-            ) { vm.setRelayOnly(it) }
+        Section(stringResource(R.string.cr_server)) {
+            OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.server_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { vm.setServerUrl(url) }, enabled = url.startsWith("http")) { Text(stringResource(R.string.save)) }
+            Text(stringResource(R.string.server_hint), color = Palette.Muted, fontSize = 12.sp)
         }
 
-        Section("Security") {
-            Text("• Every SOS from this phone is signed with a key stored in the Android Keystore, so rescuers can see it was not altered on the way.")
+        Section(stringResource(R.string.sms_title)) {
+            Text(stringResource(R.string.sms_body), fontSize = 13.sp)
+            OutlinedTextField(
+                sms, { sms = it }, label = { Text(stringResource(R.string.sms_number)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = {
+                vm.setSmsNumber(sms)
+                if (sms.isNotBlank()) smsPermission.launch(Manifest.permission.SEND_SMS)
+            }) { Text(stringResource(R.string.save)) }
+        }
+
+        Section(stringResource(R.string.mesh)) {
+            ToggleRow(stringResource(R.string.mesh_active), stringResource(R.string.mesh_active_sub), running) { vm.setMesh(it) }
+            ToggleRow(stringResource(R.string.relay_only_title), stringResource(R.string.relay_only_sub), relayOnly) { vm.setRelayOnly(it) }
+        }
+
+        Section(stringResource(R.string.security)) {
+            Text(stringResource(R.string.sec_signed))
             Text(
-                if (serverKey != null) "• Control-room key saved ✓ Fake \"help is coming\" messages are rejected."
-                else "• Control-room key not downloaded yet. It is fetched automatically the first time this phone is online.",
+                stringResource(if (serverKey != null) R.string.sec_key_saved else R.string.sec_key_missing),
                 color = if (serverKey != null) Palette.Ok else Palette.High,
+            )
+            Text(
+                stringResource(if (serverEncKey != null) R.string.sec_sealed else R.string.sec_not_sealed),
+                color = if (serverEncKey != null) Palette.Ok else Palette.High,
             )
         }
 
-        Section("Data") {
-            OutlinedButton(onClick = { confirmClear = true }) { Text("Delete all messages on this phone") }
+        Section(stringResource(R.string.data)) {
+            OutlinedButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.delete_all)) }
         }
 
-        Section("How CrisisNet works") {
-            Text("1. You send an SOS. It is saved on your phone and signed.")
-            Text("2. Nearby phones running CrisisNet pick it up over Bluetooth / Wi-Fi and carry it, hop by hop (max 10).")
-            Text("3. The first phone with internet uploads everything it carries to the control room.")
-            Text("4. The control room's reply (ACK) travels back the same way, and your phone shows \"Help is coming\".")
+        Section(stringResource(R.string.how_works)) {
+            Text(stringResource(R.string.how_1))
+            Text(stringResource(R.string.how_2))
+            Text(stringResource(R.string.how_3))
+            Text(stringResource(R.string.how_4))
         }
     }
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Delete all messages?") },
-            text = { Text("Messages this phone is carrying for other people will be lost if no one else has them.") },
-            confirmButton = { TextButton(onClick = { vm.clearAll(); confirmClear = false }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+            title = { Text(stringResource(R.string.delete_q)) },
+            text = { Text(stringResource(R.string.delete_body)) },
+            confirmButton = { TextButton(onClick = { vm.clearAll(); confirmClear = false }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

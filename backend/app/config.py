@@ -25,8 +25,22 @@ class Settings(BaseSettings):
     # Reports closer than this (metres) and within this time window merge into one incident
     incident_radius_m: float = 150.0
     incident_window_ms: int = 2 * 3600 * 1000
-    # Enables /api/v1/demo/* (scenario player + reset). Turn off for a real deployment.
-    demo_mode: bool = True
+    # Enables /api/v1/demo/* (scenario player + reset). Off unless asked for; operators only.
+    demo_mode: bool = False
+
+    # --- Operator login ---
+    # Password for the control-room dashboard. Empty = a random one is generated and logged at startup.
+    operator_password: str = ""
+    # Secret that signs login tokens. Empty = derived from the server key (stable across restarts).
+    auth_secret: str = ""
+    token_ttl_hours: int = 12
+
+    # --- Encryption of SOS location + note (phones encrypt to this key) ---
+    server_enc_key_path: str = "server_enc_key.pem"
+
+    # --- SMS fallback ---
+    # Shared secret in the SMS webhook URL (/api/v1/sms/inbound?key=...). Empty = SMS endpoint disabled.
+    sms_webhook_key: str = ""
 
     @field_validator("database_url")
     @classmethod

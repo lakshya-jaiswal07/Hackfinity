@@ -29,8 +29,10 @@ class Gateway(private val repo: MeshRepository, private val settings: Settings, 
         if (settings.relayOnly.value) return Result.Skipped("relay-only mode is on")
         withContext(Dispatchers.IO) {
             try {
-                if (settings.serverKey.value == null) {
-                    settings.setServerKey(api.serverKey().publicKey) // lets us verify ACK signatures from now on
+                if (settings.serverKey.value == null || settings.serverEncKey.value == null) {
+                    val keys = api.serverKey()
+                    settings.setServerKey(keys.publicKey) // lets us verify ACK signatures from now on
+                    keys.encryptionKey?.let(settings::setServerEncKey) // and seal our SOS location + note
                 }
                 var uploaded = 0
                 var newAcks = 0

@@ -1,15 +1,21 @@
 package com.crisisnet.app.ui
 
 import android.app.Application
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.crisisnet.app.CrisisNetApp
+import com.crisisnet.app.R
 import com.crisisnet.app.data.Fix
 import com.crisisnet.app.data.SosDraft
 import com.crisisnet.app.data.StoredMessage
 import com.crisisnet.app.mesh.MeshService
 import com.crisisnet.app.model.MeshMessage
 import com.crisisnet.app.sync.Gateway
+import com.crisisnet.app.sync.SmsFallback
 import com.crisisnet.app.sync.SyncScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +41,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val relayOnly = app.settings.relayOnly
     val serverUrl = app.settings.serverUrl
     val serverKey = app.settings.serverKey
+    val serverEncKey = app.settings.serverEncKey
+    val smsNumber = app.settings.smsNumber
     val lastSync = app.settings.lastSync
 
     /** Ticks every 20 s so "5 min ago" labels stay fresh. */
@@ -50,6 +58,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** One-off messages for the snackbar. */
     val events: SharedFlow<String> = _events
 
+    private fun say(@StringRes id: Int, vararg args: Any) = _events.tryEmit(app.getString(id, *args))
+
     fun onPermissionsGranted() {
         MeshService.start(app)
         refreshLocation()
@@ -59,42 +69,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _locating.value = true
         app.locator.current()?.let { _fix.value = it }
         _locating.value = false
-        if (_fix.value == null) _events.emit("No GPS fix yet. Go near a window or outside and tap refresh.")
+        if (_fix.value == null) say(R.string.ev_no_gps)
     }
 
     fun sendSos(draft: SosDraft) = viewModelScope.launch {
-        val fix = _fix.value ?: return@launch _events.emit("Waiting for GPS…")
-        app.repo.createSos(draft, fix)
+        val fix = _fix.value ?: return@launch run { say(R.string.ev_wait_gps) }
+        val sos = app.repo.createSos(draft, fix)
         SyncScheduler.syncSoon(app)
-        _events.emit("SOS saved. Sharing it with nearby phones…")
+        say(R.string.ev_sos_saved)
+        // No data connection: if a plain text message can still get out, send it that way too.
+        val number = smsNumber.value
+        if (!online.value && number.isNotBlank() && SmsFallback.canSendDirectly(app)) sendSms(number, sos)
     }
+
+    /** "Also send by SMS" button: in the background if allowed, else via the SMS app. */
+    fun sendBySms(sos: MeshMessage) {
+        val number = smsNumber.value.ifBlank { return }
+        if (SmsFallback.canSendDirectly(app)) sendSms(number, sos) else SmsFallback.compose(app, number, sos)
+    }
+
+    private fun sendSms(number: String, sos: MeshMessage) =
+        runCatching { SmsFallback.send(app, number, sos) }
+            .onSuccess { say(R.string.ev_sms_sent) }
+            .onFailure { say(R.string.ev_sms_failed, it.message ?: it.javaClass.simpleName) }
 
     fun imSafe(sos: MeshMessage) = viewModelScope.launch {
         val fix = _fix.value ?: Fix(sos.lat, sos.lng, sos.accuracyM)
         app.repo.createStatus(sos.id, "I'm safe now", sos.peopleCount, fix)
         SyncScheduler.syncSoon(app)
-        _events.emit("Update sent: you are safe")
+        say(R.string.ev_safe_sent)
     }
 
     fun syncNow() = viewModelScope.launch {
-        _events.emit(
-            when (val r = app.gateway.syncOnce()) {
-                is Gateway.Result.Done -> "Uploaded ${r.uploaded} message(s) · ${r.newAcks} new ACK(s)"
-                is Gateway.Result.Skipped -> "Not synced: ${r.why}"
-                is Gateway.Result.Failed -> "Sync failed: ${r.error}"
-            }
-        )
+        when (val r = app.gateway.syncOnce()) {
+            is Gateway.Result.Done -> say(R.string.ev_uploaded, r.uploaded, r.newAcks)
+            is Gateway.Result.Skipped -> say(R.string.ev_not_synced, r.why)
+            is Gateway.Result.Failed -> say(R.string.ev_sync_failed, r.error)
+        }
     }
 
     fun setMesh(on: Boolean) = if (on) MeshService.start(app) else MeshService.stop(app)
     fun setRelayOnly(on: Boolean) = app.settings.setRelayOnly(on)
     fun setServerUrl(url: String) {
         app.settings.setServerUrl(url)
-        viewModelScope.launch { _events.emit("Server saved") }
+        say(R.string.ev_server_saved)
+    }
+
+    fun setSmsNumber(number: String) {
+        app.settings.setSmsNumber(number)
+        say(R.string.ev_sms_saved)
+    }
+
+    fun shareApp() = viewModelScope.launch {
+        runCatching { ShareApp.share(app) }.onFailure { say(R.string.ev_share_failed, it.message ?: "") }
+    }
+
+    /** Per-app language (Android 13+). "" = follow the phone. */
+    val canPickLanguage = Build.VERSION.SDK_INT >= 33
+    fun language(): String =
+        if (Build.VERSION.SDK_INT >= 33) app.getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags() else ""
+    fun setLanguage(tag: String) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            app.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
+        }
     }
 
     fun clearAll() = viewModelScope.launch {
         app.repo.clearAll()
-        _events.emit("All messages deleted from this phone")
+        say(R.string.ev_deleted)
     }
 }

@@ -37,6 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.crisisnet.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,9 +95,9 @@ private fun MainScaffold(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Warning, null) }, label = { Text("SOS") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Share, null) }, label = { Text("Mesh") })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Settings, null) }, label = { Text("Settings") })
+                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Warning, null) }, label = { Text(stringResource(R.string.nav_sos)) })
+                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Share, null) }, label = { Text(stringResource(R.string.nav_mesh)) })
+                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.nav_settings)) })
             }
         },
     ) { padding ->
@@ -116,17 +118,10 @@ private fun PermissionScreen(onGrant: () -> Unit, onOpenSettings: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("CrisisNet", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Palette.Critical)
-            Text("Send an SOS even when there is no mobile network.", fontSize = 18.sp)
-            Text(
-                "Your message hops from phone to phone over Bluetooth and Wi-Fi until one phone " +
-                    "has internet and delivers it to the rescue control room.\n\n" +
-                    "To do that, CrisisNet needs:\n" +
-                    "• Nearby devices: to find and talk to phones around you\n" +
-                    "• Location: so rescuers know where you are (GPS works offline)\n" +
-                    "• Notifications: to tell you when help is coming",
-            )
-            Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text("Allow and continue") }
-            TextButton(onClick = onOpenSettings) { Text("Permission denied before? Open app settings") }
+            Text(stringResource(R.string.perm_tagline), fontSize = 18.sp)
+            Text(stringResource(R.string.perm_body))
+            Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.perm_allow)) }
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.perm_open_settings)) }
         }
     }
 }

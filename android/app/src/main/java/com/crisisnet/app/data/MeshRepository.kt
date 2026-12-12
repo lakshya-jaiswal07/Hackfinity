@@ -6,6 +6,7 @@ import com.crisisnet.app.model.Ack
 import com.crisisnet.app.model.MeshMessage
 import com.crisisnet.app.security.DeviceKeys
 import com.crisisnet.app.security.Ecdsa
+import com.crisisnet.app.security.Sealer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -78,9 +79,17 @@ class MeshRepository(
         )
         val signed = keys.sign(draft)
         lock.withLock { dao.insert(StoredMessage.of(signed, now, from = null, mine = true)) }
-        _outbox.emit(Outgoing(Frame.Msg(signed)))
+        _outbox.emit(Outgoing(Frame.Msg(outbound(signed, mine = true))))
         return signed
     }
+
+    /**
+     * Our own messages are kept in plain text on this phone (for our screens and the SMS
+     * fallback) but leave it sealed to the control room once we know its key, so relaying
+     * phones can't read our location. Other people's messages are forwarded exactly as received.
+     */
+    private fun outbound(m: MeshMessage, mine: Boolean): MeshMessage =
+        if (mine) Sealer.seal(m, settings.serverEncKey.value) else m
 
     // ------------------------------------------------------------ from the mesh
 
@@ -124,7 +133,7 @@ class MeshRepository(
         val frames = mutableListOf<Frame>()
         for (chunk in missing.chunked(400)) {
             for (s in dao.getMany(chunk)) {
-                s.message()?.let { frames += Frame.Msg(it) }
+                s.message()?.let { frames += Frame.Msg(outbound(it, s.isMine)) }
                 s.ack()?.let { frames += Frame.AckMsg(it) }
             }
         }
@@ -141,7 +150,7 @@ class MeshRepository(
     // ------------------------------------------------------------ gateway sync
 
     suspend fun pendingUpload(limit: Int): List<MeshMessage> =
-        dao.pendingUpload(clock(), limit).mapNotNull { it.message() }
+        dao.pendingUpload(clock(), limit).mapNotNull { s -> s.message()?.let { outbound(it, s.isMine) } }
 
     /** Returns the ids that were not yet marked delivered. */
     suspend fun markDelivered(ids: List<String>): List<String> = lock.withLock {

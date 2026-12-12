@@ -15,6 +15,10 @@ def make_engine(url: str, **kwargs) -> Engine:
     """Create an engine; enables FK enforcement on SQLite."""
     if url.startswith("sqlite"):
         kwargs.setdefault("connect_args", {"check_same_thread": False})
+    else:
+        # Hosted Postgres (Neon, Supabase, Render) closes idle connections: test each one before use.
+        kwargs.setdefault("pool_pre_ping", True)
+        kwargs.setdefault("pool_recycle", 300)
     engine = create_engine(url, **kwargs)
     if engine.dialect.name == "sqlite":
 
