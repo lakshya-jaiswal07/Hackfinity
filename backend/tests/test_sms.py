@@ -56,3 +56,16 @@ def test_bad_key_bad_text_expired(anon: TestClient) -> None:
     assert r.status_code == 200 and not r.json()["ok"]
     old = make_msg(created_at=T0 - 30 * HOUR, expires_at=T0 - 6 * HOUR)
     assert "rejected" in anon.post(URL, json={"body": sms_text(old)}).json()["reply"]
+
+
+def test_gateway_app_json_formats(client: TestClient) -> None:
+    """Free Android forwarding apps name the text field differently; all of them must work."""
+    for wrap in (lambda t: {"from": "+91", "text": t, "sentStamp": 1, "sim": "sim1"},     # SMS to URL Forwarder
+                 lambda t: {"event": "sms:received", "payload": {"message": t, "phoneNumber": "+91"}},  # SMS Gateway for Android
+                 lambda t: {"from": "+91", "message": t}):
+        m = make_msg()
+        r = client.post(URL, json=wrap(sms_text(m)))
+        assert r.status_code == 200 and r.json()["ok"] is True, r.text
+        assert client.get(f"/api/v1/sos/{m['id']}").status_code == 200
+    r = client.post(URL, json={"from": "+91", "text": "Your OTP is 123456"})  # ordinary texts are ignored
+    assert r.status_code == 200 and r.json()["ok"] is False

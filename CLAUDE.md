@@ -51,4 +51,5 @@ Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgre
 4. **Phase 4**: ✅ done (incidents within 150 m / 2 h, triage score 0–100 with reasons, ECDSA signing both ways, demo mode, Dockerfile + render.yaml).
 5. **Post-review hardening**: ✅ done (operator login on all control-room endpoints + WS, sealed lat/lng/note, SMS fallback webhook + phone sender, share-the-APK button, Hindi UI). Contract v1.3.
 6. **Accounts + offline maps + rescue teams**: ✅ done (operator accounts with roles, Accounts panel, audit log + per-report Activity; phone Map tab with saved offline areas; rescue teams with the Teams board and send-a-team from a report or site). Contract v1.4.
-Next ideas (not started; ask first): a real SMS gateway, Alembic migrations, a shared broker for multi-worker live feed.
+Real SMS route: see `docs/SMS_SETUP.md` (gateway phone or Twilio).
+Next ideas (not started; ask first): Alembic migrations, a shared broker for multi-worker live feed.

@@ -408,7 +408,7 @@ The origin phone keeps its own message in plain text and seals it each time it s
 
 ## 11. SMS fallback
 
-`POST /sms/inbound?key=<SMS_WEBHOOK_KEY>` (`404` if the key isn't configured, `403` if wrong). Accepts Twilio's form post (`Body` field; replies with TwiML) or JSON `{"from": "...", "body": "..."}` (replies `{"ok": bool, "reply": "..."}`). The body is one SOS:
+`POST /sms/inbound?key=<SMS_WEBHOOK_KEY>` (`404` if the key isn't configured, `403` if wrong). Accepts Twilio's form post (`Body` field; replies with TwiML) or JSON from an SMS-gateway phone app (replies `{"ok": bool, "reply": "..."}`). The text is read from `body`, `text` or `message`, also inside `payload` (`{"event": "sms:received", "payload": {"message": ...}}`), so "SMS to URL Forwarder" and "SMS Gateway for Android" work unchanged. Texts that aren't a CrisisNet SOS (OTPs, chat) get `ok: false` and nothing is stored. The body is one SOS:
 ```
 CN1|<id>|<origin_device_id>|<lat_e6>|<lng_e6>|<accuracy_m>|<urgency>|<needs>|<people>|<created_at>|<expires_at>|<signature>|<note>
 ```

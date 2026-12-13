@@ -1,5 +1,5 @@
 """SMS webhook. Works with Twilio (form fields From/Body, replies with TwiML) or any
-SMS-gateway app that can POST JSON {"from": ..., "body": ...}."""
+SMS-gateway app that POSTs JSON (see _json_text for the field names accepted)."""
 import hmac
 import json
 from urllib.parse import parse_qs
@@ -17,6 +17,20 @@ from app.services.events import publish_sos_changed
 router = APIRouter(prefix="/sms", tags=["sms"])
 
 
+def _json_text(data: object) -> str:
+    """The SMS text from a gateway app's JSON. Field names differ by app: ours/Twilio-like use
+    "body", "SMS to URL Forwarder" uses "text", "SMS Gateway for Android" sends
+    {"event": "sms:received", "payload": {"message": ...}}."""
+    if not isinstance(data, dict):
+        return ""
+    if isinstance(data.get("payload"), dict):
+        data = data["payload"]
+    for k in ("body", "Body", "text", "message", "msg"):
+        if isinstance(data.get(k), str):
+            return data[k]
+    return ""
+
+
 async def _body_text(request: Request) -> str:
     raw = (await request.body()).decode("utf-8", "replace")
     if "json" in request.headers.get("content-type", ""):
@@ -24,7 +38,7 @@ async def _body_text(request: Request) -> str:
             data = json.loads(raw)
         except ValueError:
             raise HTTPException(status_code=400, detail="bad JSON")
-        return str(data.get("body") or data.get("Body") or "") if isinstance(data, dict) else ""
+        return _json_text(data)
     form = parse_qs(raw)
     return (form.get("Body") or form.get("body") or [""])[0]
 
