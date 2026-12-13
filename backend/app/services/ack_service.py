@@ -1,14 +1,17 @@
 """Acknowledgements: created by the control room, delivered to the mesh via /sync.
 Every ACK is signed by the server so phones can reject forged ones."""
 import uuid
+from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import security
+from app.auth import CurrentOperator
 from app.config import get_settings
 from app.models import Ack, SosMessage
 from app.schemas import STATUS_ORDER, Status
+from app.services import audit_service
 
 HOUR_MS = 3_600_000
 
@@ -39,12 +42,16 @@ def build_ack(db: Session, sos: SosMessage, responder: str, message: str, now: i
     return ack
 
 
-def create_ack(db: Session, sos_id: str, responder: str, message: str, now: int) -> Ack:
-    """Acknowledge one SOS. Raises SosNotFound."""
+def create_ack(db: Session, sos_id: str, responder: str, message: str, now: int,
+               actor: Optional[CurrentOperator] = None) -> Ack:
+    """Acknowledge one SOS (logged as `actor`'s action). Raises SosNotFound."""
     sos = db.get(SosMessage, sos_id)
     if sos is None:
         raise SosNotFound(sos_id)
     ack = build_ack(db, sos, responder, message, now)
+    if actor is not None:
+        audit_service.record(db, actor, "sos.ack", now, target_type="sos", target_id=sos.id,
+                             detail={"responder": responder, "message": message})
     db.commit()
     return ack
 

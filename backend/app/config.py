@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     demo_mode: bool = False
 
     # --- Operator login ---
-    # Password for the control-room dashboard. Empty = a random one is generated and logged at startup.
+    # Password of the first `admin` account, created on the first start when no accounts exist
+    # (later changes happen in the dashboard). Empty = a random one is generated and logged.
     operator_password: str = ""
     # Secret that signs login tokens. Empty = derived from the server key (stable across restarts).
     auth_secret: str = ""

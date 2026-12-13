@@ -3,13 +3,13 @@
 import { fetchMe, getToken, login, setToken, setUnauthorizedHandler } from "./api.js";
 
 const $ = (sel) => document.querySelector(sel);
-const NAME_KEY = "crisisnet.responder"; // the same key app.js uses for the ACK "Responder" field
+const USER_KEY = "crisisnet.username"; // pre-fills the username next time
 
-/** Resolves with the operator name once logged in (immediately if the saved token still works). */
+/** Resolves with {username, name, role} once logged in (immediately if the saved token still works). */
 export async function ensureLogin() {
-  setUnauthorizedHandler(() => location.reload()); // token expired mid-session -> back to the login
+  setUnauthorizedHandler(() => location.reload()); // token expired or revoked mid-session -> back to the login
   if (getToken()) {
-    try { return (await fetchMe()).name; } catch { /* expired or revoked: ask again */ }
+    try { return await fetchMe(); } catch { /* expired or revoked: ask again */ }
   }
   return showLogin();
 }
@@ -17,22 +17,22 @@ export async function ensureLogin() {
 function showLogin() {
   const box = $("#login");
   box.hidden = false;
-  $("#login-name").value = localStorage.getItem(NAME_KEY) || "";
+  $("#login-name").value = localStorage.getItem(USER_KEY) || "";
   ($("#login-name").value ? $("#login-password") : $("#login-name")).focus();
   return new Promise((resolve) => {
     $("#login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const name = $("#login-name").value.trim();
       const err = $("#login-error");
       err.textContent = "";
       try {
-        const res = await login(name, $("#login-password").value);
+        const res = await login($("#login-name").value.trim(), $("#login-password").value);
         setToken(res.token);
-        localStorage.setItem(NAME_KEY, res.name);
+        localStorage.setItem(USER_KEY, res.username);
         box.hidden = true;
-        resolve(res.name);
+        $("#login-password").value = "";
+        resolve({ username: res.username, name: res.name, role: res.role });
       } catch (ex) {
-        err.textContent = ex.message === "wrong password" ? "Wrong password." : ex.message;
+        err.textContent = ex.message === "wrong username or password" ? "Wrong username or password." : ex.message;
         $("#login-password").select();
       }
     });

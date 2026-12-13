@@ -5,7 +5,7 @@ A hackathon project. During floods and earthquakes, Android phones form an offli
 ## Repo layout
 - `backend/`: FastAPI + SQLAlchemy 2.0 + Pydantic v2 (Python 3.11+, plain venv + requirements.txt). See `backend/README.md`.
 - `dashboard/`: control-room web UI. Plain HTML/CSS/ES modules with no build step. Leaflet 1.9.4 comes from unpkg with SRI. FastAPI serves it at `/dashboard/`, and `/` redirects there.
-- `android/`: Kotlin + Jetpack Compose app (minSdk 26, targetSdk 36). Room, WorkManager, Nearby Connections (P2P_CLUSTER), OkHttp, kotlinx-serialization, Android Keystore signing. Package `com.crisisnet.app`: `model/` (wire types), `mesh/` (MeshRules, Frames, MeshManager, MeshService), `data/` (Room, Settings, MeshRepository), `sync/` (Api, Gateway, SyncWorker), `security/`, `ui/`.
+- `android/`: Kotlin + Jetpack Compose app (minSdk 26, targetSdk 36). Room, WorkManager, Nearby Connections (P2P_CLUSTER), OkHttp, kotlinx-serialization, Android Keystore signing. Package `com.crisisnet.app`: `model/` (wire types), `mesh/` (MeshRules, Frames, MeshManager, MeshService), `data/` (Room, Settings, MeshRepository), `sync/` (Api, Gateway, SyncWorker), `security/`, `map/` (MapLibre offline areas, Geo), `ui/` (tabs SOS · Map · Mesh · Settings). Map tiles: OpenFreeMap dark style (no key). APK is ARM-only by default; `-Pemulator=true` adds x86_64.
 - `Dockerfile`, `render.yaml` (repo root): deployment (one container: API + dashboard; Render blueprint with Postgres).
 - `docs/API_CONTRACT.md`: **the source of truth for the wire format.** The Android app mirrors it exactly. Update it in the same change as any schema change.
 
@@ -36,11 +36,12 @@ Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgre
 
 ## Code conventions
 - Routers are thin. Logic lives in `app/services/*`, with docstrings.
+- Auth (`app/auth.py`): operator accounts with roles viewer < dispatcher < admin; use `require_operator` / `require_dispatcher` / `require_admin`. Every control-room action takes `actor` and calls `audit_service.record` before its commit (same transaction). Accounts live in `operator_service` (the last active admin is protected). Rescue teams live in `team_service` (`Team` + `Assignment` tables; sending a team = assignment + forward to dispatched + optional ACK from the team).
 - Type hints everywhere. SQLAlchemy uses the `Mapped[]` style. Timestamps are epoch ms in `BigInteger` columns. Lists use the portable `JSON` type, so SQL stays portable between SQLite and Postgres.
 - Time comes from the `app.clock.now_ms` dependency. Never call `time.time()` in services; tests override the clock.
 - No Alembic yet (`create_all` on startup). Add Alembic before the schema has to change on a deployed DB.
 - Live feed: routers call `app/services/events.py` after a successful change, which publishes to `app/live.py:hub`. `hub.publish` is thread-safe, because sync routers run in a threadpool. Each subscriber has a queue on its own loop. It is single-process only, so use one uvicorn worker.
-- Dashboard (`dashboard/js/`): `api.js` (REST, `?api=` override), `live.js` (WS + reconnect + watchdog), `map.js` (Leaflet pins; Esri dark-gray tiles, which need no key, since CARTO now requires one), `app.js` (state, list, detail, actions, toasts), `format.js` (`esc()`: **all mesh text is untrusted, so always escape before innerHTML**).
+- Dashboard (`dashboard/js/`): `api.js` (REST, `?api=` override), `live.js` (WS + reconnect + watchdog), `map.js` (Leaflet pins; Esri dark-gray tiles, which need no key, since CARTO now requires one), `app.js` (state, list, detail, actions, send-a-team, toasts), `teams.js` (Teams board), `admin.js` (account menu, Accounts, activity log), `format.js` (`esc()`: **all mesh text is untrusted, so always escape before innerHTML**).
 - Client state merges items by `id`, keeping the larger `updated_at`. After the WS `hello`, the client refetches via REST.
 
 ## Roadmap (do not start a new phase without the user's go-ahead)
@@ -49,4 +50,5 @@ Config comes from env or `backend/.env`: `DATABASE_URL` (default SQLite, Postgre
 3. **Phase 3, Android app**: ✅ done (Nearby mesh with inventory gossip, Room store-and-forward, WorkManager gateway sync, SOS/Mesh/Settings screens, "Help is coming" ACK card).
 4. **Phase 4**: ✅ done (incidents within 150 m / 2 h, triage score 0–100 with reasons, ECDSA signing both ways, demo mode, Dockerfile + render.yaml).
 5. **Post-review hardening**: ✅ done (operator login on all control-room endpoints + WS, sealed lat/lng/note, SMS fallback webhook + phone sender, share-the-APK button, Hindi UI). Contract v1.3.
-Next ideas (not started; ask first): Alembic migrations, a shared broker for multi-worker live feed, offline map tiles on the phone.
+6. **Accounts + offline maps + rescue teams**: ✅ done (operator accounts with roles, Accounts panel, audit log + per-report Activity; phone Map tab with saved offline areas; rescue teams with the Teams board and send-a-team from a report or site). Contract v1.4.
+Next ideas (not started; ask first): a real SMS gateway, Alembic migrations, a shared broker for multi-worker live feed.

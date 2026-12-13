@@ -5,6 +5,7 @@ import com.crisisnet.app.data.AppDatabase
 import com.crisisnet.app.data.MeshRepository
 import com.crisisnet.app.data.Settings
 import com.crisisnet.app.location.Locator
+import com.crisisnet.app.map.OfflineMaps
 import com.crisisnet.app.mesh.MeshManager
 import com.crisisnet.app.notify.Notifications
 import com.crisisnet.app.security.DeviceKeys
@@ -18,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import org.maplibre.android.MapLibre
 
 /** Creates the app's few long-lived objects once and wires them together. */
 class CrisisNetApp : Application() {
@@ -29,6 +31,7 @@ class CrisisNetApp : Application() {
     lateinit var gateway: Gateway; private set
     lateinit var connectivity: Connectivity; private set
     lateinit var locator: Locator; private set
+    lateinit var offlineMaps: OfflineMaps; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +41,8 @@ class CrisisNetApp : Application() {
         gateway = Gateway(repo, settings, Api { settings.serverUrl.value })
         connectivity = Connectivity(this)
         locator = Locator(this)
+        MapLibre.getInstance(this) // map engine, before any map or offline area is used
+        offlineMaps = OfflineMaps(this)
 
         Notifications.createChannels(this)
         SyncScheduler.schedulePeriodic(this)

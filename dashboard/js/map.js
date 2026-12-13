@@ -31,13 +31,15 @@ export function initMap(el, selectCb) {
 
 function pinClass(s, selected, fresh) {
   const base = s.type === "STATUS" ? "pin pin-status" : `pin u${s.urgency} s-${s.status}`;
-  return `${base}${selected ? " selected" : ""}${fresh ? " fresh" : ""}`;
+  const teamed = s.team && s.status !== "resolved" ? " teamed" : "";
+  return `${base}${teamed}${selected ? " selected" : ""}${fresh ? " fresh" : ""}`;
 }
 
 function tooltip(s) {
   if (s.type === "STATUS") return `<b>Field update</b><br>${esc(s.note || "No note")}`;
   return `<b>${esc(URGENCY[s.urgency]?.short)}</b> · ${esc(STATUS_LABEL[s.status])}<br>` +
-    `${s.people_count} people · ${esc(needsText(s.needs))}`;
+    `${s.people_count} people · ${esc(needsText(s.needs))}` +
+    (s.team ? `<br>Team: ${esc(s.team.name)}` : "");
 }
 
 /** Draw exactly `items` (the filtered list); hide the rest. */
@@ -46,7 +48,7 @@ export function renderMarkers(items, { selectedId, freshIds }) {
   for (const s of items) {
     visible.add(s.id);
     const selected = s.id === selectedId, fresh = freshIds.has(s.id);
-    const key = `${s.status}|${s.urgency}|${selected}|${fresh}|${s.lat}|${s.lng}`;
+    const key = `${s.status}|${s.urgency}|${selected}|${fresh}|${s.lat}|${s.lng}|${s.team?.id ?? ""}|${s.team?.name ?? ""}`;
     let m = markers.get(s.id);
     if (!m) {
       m = L.marker([s.lat, s.lng], { keyboard: false });

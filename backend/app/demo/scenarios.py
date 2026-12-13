@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import security
 from app.demo.generator import DemoPhones, hotspots, make_sos, make_status, routed, tampered
 from app.live import hub
-from app.models import Ack, Device, Incident, Sighting, SosMessage
+from app.models import Ack, Assignment, Device, Incident, Sighting, SosMessage
 from app.schemas import SyncRequest
 from app.services.ack_service import build_ack
 from app.services.events import publish_ack_created, publish_sos_changed
@@ -255,7 +255,7 @@ async def flood(ctx: DemoContext, count: int = 40, duration_s: float = 60,
 
 def reset(db: Session) -> None:
     """Delete all data (demo mode only) and tell dashboards to start fresh."""
-    for model in (Ack, Sighting, SosMessage, Incident, Device):
+    for model in (Assignment, Ack, Sighting, SosMessage, Incident, Device):  # teams and accounts stay
         db.execute(delete(model))
     db.commit()
     hub.publish({"type": "reset"})

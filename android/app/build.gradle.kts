@@ -35,6 +35,12 @@ android {
         buildConfigField("String", "BUILT_IN_SERVER_KEY", "\"$serverKey\"")
         buildConfigField("String", "BUILT_IN_SERVER_ENC_KEY", "\"$serverEncKey\"")
         buildConfigField("String", "DEFAULT_SMS_NUMBER", "\"$smsNumber\"")
+        // The map engine ships native code per CPU type. Real phones are ARM; add the emulator's
+        // x86_64 copy only when asked (-Pemulator=true), to keep the shareable APK small.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.hasProperty("emulator")) abiFilters += "x86_64"
+        }
     }
 
     buildTypes {
@@ -44,6 +50,9 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+    // Compress native code inside the APK: a much smaller file to pass phone to phone
+    // ("Share the app" over Bluetooth / Quick Share), at the cost of a little install space.
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -87,6 +96,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+
+    // Map with offline areas (vector tiles from OpenFreeMap: free, no API key)
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
 
     // Networking + JSON
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

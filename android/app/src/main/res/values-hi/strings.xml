@@ -141,4 +141,42 @@
     <string name="ev_sms_saved">SMS नंबर सेव हुआ</string>
     <string name="ev_deleted">इस फ़ोन के सारे संदेश मिटा दिए गए</string>
     <string name="ev_share_failed">ऐप शेयर नहीं हो सका: %s</string>
+    <!-- Map tab (offline maps) -->
+    <string name="nav_map">नक्शा</string>
+    <string name="map_sos_count">नक्शे पर SOS: %1$d</string>
+    <string name="map_locked_count">🔒 %1$d का स्थान छिपा है</string>
+    <string name="map_locked_help">दूसरों के 🔒 वाले SOS का स्थान लॉक है, उसे सिर्फ़ कंट्रोल रूम पढ़ सकता है। वे यहाँ नहीं दिखते।</string>
+    <string name="map_center">मेरी जगह दिखाएँ</string>
+    <string name="map_you">आप यहाँ हैं</string>
+    <string name="map_your_sos">आपका SOS</string>
+    <string name="map_sos_from">%1$s से SOS</string>
+    <string name="map_away">आपसे %1$s %2$s में</string>
+    <string name="map_no_gps">अभी GPS नहीं मिला, इसलिए दूरी पता नहीं है।</string>
+    <string name="map_here">ठीक आपकी जगह पर</string>
+    <string name="dist_m">%1$d मी</string>
+    <string name="dist_km">%1$.1f किमी</string>
+    <string-array name="compass">
+        <item>उत्तर</item><item>उत्तर-पूर्व</item><item>पूर्व</item><item>दक्षिण-पूर्व</item>
+        <item>दक्षिण</item><item>दक्षिण-पश्चिम</item><item>पश्चिम</item><item>उत्तर-पश्चिम</item>
+    </string-array>
+    <string name="offline_title">ऑफ़लाइन नक्शा</string>
+    <string name="offline_none">अभी कोई इलाका सेव नहीं है। इंटरनेट के बिना नक्शा खाली दिखेगा।</string>
+    <plurals name="offline_areas">
+        <item quantity="one">%1$d इलाका सेव है · %2$s</item>
+        <item quantity="other">%1$d इलाके सेव हैं · %2$s</item>
+    </plurals>
+    <string name="offline_manage">देखें</string>
+    <string name="offline_hide">छिपाएँ</string>
+    <string name="offline_save">यह इलाका ऑफ़लाइन के लिए सेव करें</string>
+    <string name="offline_save_hint">स्क्रीन पर दिख रहा नक्शा सेव होता है, लगभग 40 किमी तक। इंटरनेट रहते हुए अभी कर लें।</string>
+    <string name="offline_need_net">सेव करने के लिए एक बार इंटरनेट चाहिए। सेव किए इलाके बिना इंटरनेट चलते हैं।</string>
+    <string name="offline_saving">नक्शा सेव हो रहा है… %1$d%% · %2$s</string>
+    <string name="offline_area">%1$s के आसपास का इलाका</string>
+    <string name="offline_area_meta">%1$s · %2$s सेव किया</string>
+    <string name="offline_incomplete">अधूरा · %1$d%%</string>
+    <string name="offline_continue">जारी रखें</string>
+    <string name="ev_map_saved">नक्शा सेव हो गया। यह इलाका अब बिना इंटरनेट चलेगा।</string>
+    <string name="ev_map_too_big">यह इलाका बहुत बड़ा है। ज़ूम इन करके फिर कोशिश करें।</string>
+    <string name="ev_map_failed">नक्शा सेव नहीं हुआ: %1$s</string>
+    <string name="ev_map_deleted">ऑफ़लाइन इलाका हटा दिया गया</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
@@ -96,15 +97,17 @@ private fun MainScaffold(vm: MainViewModel) {
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Warning, null) }, label = { Text(stringResource(R.string.nav_sos)) })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Share, null) }, label = { Text(stringResource(R.string.nav_mesh)) })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.nav_settings)) })
+                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Place, null) }, label = { Text(stringResource(R.string.nav_map)) })
+                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Share, null) }, label = { Text(stringResource(R.string.nav_mesh)) })
+                NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.nav_settings)) })
             }
         },
     ) { padding ->
         val modifier = Modifier.padding(padding).fillMaxSize()
         when (tab) {
             0 -> SosScreen(vm, modifier)
-            1 -> MeshScreen(vm, modifier)
+            1 -> MapScreen(vm, modifier)
+            2 -> MeshScreen(vm, modifier)
             else -> SettingsScreen(vm, modifier)
         }
     }

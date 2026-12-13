@@ -4,6 +4,7 @@ from typing import Optional
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Float,
     ForeignKey,
     Index,
@@ -123,3 +124,71 @@ class Device(Base):
     device_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     public_key: Mapped[str] = mapped_column(String(1024))
     first_seen_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class Operator(Base):
+    """A control-room account. Roles: admin > dispatcher > viewer (see app/auth.py)."""
+
+    __tablename__ = "operators"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True)  # stored lower-case
+    display_name: Mapped[str] = mapped_column(String(128))
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(256))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Bumped on password change / disable: every token issued before stops working.
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    last_login_at: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+
+
+class AuditEntry(Base):
+    """Who did what, when. Append-only: nothing in the app edits or deletes these rows."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[int] = mapped_column(BigInteger)
+    actor: Mapped[str] = mapped_column(String(64))         # username ("" for a failed login with no account)
+    actor_name: Mapped[str] = mapped_column(String(128))
+    actor_role: Mapped[str] = mapped_column(String(16))
+    action: Mapped[str] = mapped_column(String(40))        # e.g. sos.ack, incident.status, operator.create
+    target_type: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # sos | incident | operator | demo
+    target_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    __table_args__ = (
+        Index("ix_audit_at", "at"),
+        Index("ix_audit_target", "target_type", "target_id"),
+    )
+
+
+class Team(Base):
+    """A rescue unit the control room can send: a boat crew, medics, a search team...
+    Never deleted (assignments and the activity log point at it); set inactive when off duty."""
+
+    __tablename__ = "teams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    kind: Mapped[str] = mapped_column(String(16))  # BOAT | MEDICAL | SEARCH | FIRE | SUPPLIES | OTHER
+    contact: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # radio channel / phone
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class Assignment(Base):
+    """The team currently sent to an SOS (one row per assigned report). Earlier assignments
+    are in the activity log. A separate table, so existing databases need no migration."""
+
+    __tablename__ = "assignments"
+
+    sos_id: Mapped[str] = mapped_column(ForeignKey("sos_messages.id", ondelete="CASCADE"), primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
+    assigned_at: Mapped[int] = mapped_column(BigInteger)
+    assigned_by: Mapped[str] = mapped_column(String(64))  # operator username
+
+    __table_args__ = (Index("ix_assignment_team", "team_id"),)

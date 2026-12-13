@@ -15,10 +15,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
-from app.auth import issue_token
+from app.auth import hash_password, issue_token
 from app.clock import get_clock, now_ms
 from app.db import Base, get_db, get_session_factory, make_engine
 from app.main import app
+from app.models import Operator
 
 T0 = 1_750_000_000_000  # fixed "now" for tests (epoch ms)
 HOUR = 3_600_000
@@ -63,10 +64,29 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
     engine.dispose()
 
 
+TEST_PASSWORD = "test-pass"
+_TEST_HASH = hash_password(TEST_PASSWORD)  # scrypt is slow on purpose: hash once for the whole run
+
+
+def add_operator(factory: sessionmaker[Session], username: str, role: str = "admin",
+                 name: str | None = None) -> Operator:
+    """Create an account (password TEST_PASSWORD)."""
+    with factory() as db:
+        op = Operator(username=username, display_name=name or username.title(), role=role,
+                      password_hash=_TEST_HASH, active=True, token_version=0, created_at=T0, updated_at=T0)
+        db.add(op)
+        db.commit()
+        return op
+
+
+def bearer(op: Operator, clock: FakeClock) -> dict[str, str]:
+    return {"Authorization": f"Bearer {issue_token(op, clock.t)[0]}"}
+
+
 @pytest.fixture
-def client(anon: TestClient, clock: FakeClock) -> TestClient:
-    """A client logged in as an operator (most tests act as the control room)."""
-    anon.headers["Authorization"] = f"Bearer {issue_token('tester', clock.t)[0]}"
+def client(anon: TestClient, session_factory: sessionmaker[Session], clock: FakeClock) -> TestClient:
+    """A client logged in as an admin (most tests act as the control room)."""
+    anon.headers.update(bearer(add_operator(session_factory, "tester", "admin", "Test Admin"), clock))
     return anon
 
 

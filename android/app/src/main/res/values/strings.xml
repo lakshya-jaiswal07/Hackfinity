@@ -153,4 +153,42 @@
     <string name="ev_sms_saved">SMS number saved</string>
     <string name="ev_deleted">All messages deleted from this phone</string>
     <string name="ev_share_failed">Could not share the app: %s</string>
+    <!-- Map tab (offline maps) -->
+    <string name="nav_map">Map</string>
+    <string name="map_sos_count">SOS on the map: %1$d</string>
+    <string name="map_locked_count">🔒 %1$d with a hidden location</string>
+    <string name="map_locked_help">Other people\'s SOS with a 🔒 have their location locked so only the control room can read it. They are not shown here.</string>
+    <string name="map_center">Show my location</string>
+    <string name="map_you">You are here</string>
+    <string name="map_your_sos">Your SOS</string>
+    <string name="map_sos_from">SOS from %1$s</string>
+    <string name="map_away">%1$s %2$s of you</string>
+    <string name="map_no_gps">No GPS fix yet, so distances are unknown.</string>
+    <string name="map_here">Right where you are</string>
+    <string name="dist_m">%1$d m</string>
+    <string name="dist_km">%1$.1f km</string>
+    <string-array name="compass">
+        <item>north</item><item>north-east</item><item>east</item><item>south-east</item>
+        <item>south</item><item>south-west</item><item>west</item><item>north-west</item>
+    </string-array>
+    <string name="offline_title">Offline map</string>
+    <string name="offline_none">No area saved yet. Without internet the map stays blank.</string>
+    <plurals name="offline_areas">
+        <item quantity="one">%1$d area saved · %2$s</item>
+        <item quantity="other">%1$d areas saved · %2$s</item>
+    </plurals>
+    <string name="offline_manage">Manage</string>
+    <string name="offline_hide">Hide</string>
+    <string name="offline_save">Save this area for offline use</string>
+    <string name="offline_save_hint">Saves the map you see on screen, up to about 40 km across. Do it now, while there is internet.</string>
+    <string name="offline_need_net">Saving needs internet once. Saved areas work without it.</string>
+    <string name="offline_saving">Saving map… %1$d%% · %2$s</string>
+    <string name="offline_area">Area around %1$s</string>
+    <string name="offline_area_meta">%1$s · saved %2$s</string>
+    <string name="offline_incomplete">Not finished · %1$d%%</string>
+    <string name="offline_continue">Continue</string>
+    <string name="ev_map_saved">Map saved. This area now works without internet.</string>
+    <string name="ev_map_too_big">That area is too big. Zoom in and try again.</string>
+    <string name="ev_map_failed">Map not saved: %1$s</string>
+    <string name="ev_map_deleted">Offline area deleted</string>
 </resources>

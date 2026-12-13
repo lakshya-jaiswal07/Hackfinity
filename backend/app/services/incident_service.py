@@ -6,16 +6,19 @@ active incident within INCIDENT_RADIUS_M (default 150 m) whose reports are withi
 INCIDENT_WINDOW_MS (default 2 h); otherwise it starts a new incident.
 """
 import math
+from typing import Optional
 
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.auth import CurrentOperator
 from app.config import get_settings
 from app.models import Ack, Incident, SosMessage
 from app.schemas import STATUS_ORDER, IncidentOut, Status
 from app.services.ack_service import build_ack
 from app.services.sos_service import InvalidTransition
 from app.services.triage_service import triage
+from app.services import audit_service
 
 EARTH_RADIUS_M = 6_371_000.0
 
@@ -112,17 +115,22 @@ def get_incident(db: Session, incident_id: int, now: int) -> IncidentOut:
     return _to_out(inc, _members(db, [inc.id])[inc.id], now)
 
 
-def ack_incident(db: Session, incident_id: int, responder: str, message: str, now: int) -> list[Ack]:
+def ack_incident(db: Session, incident_id: int, responder: str, message: str, now: int,
+                 actor: Optional[CurrentOperator] = None) -> list[Ack]:
     """Send the same ACK to every unresolved report of the incident (one click for everyone)."""
     if db.get(Incident, incident_id) is None:
         raise IncidentNotFound(incident_id)
     targets = [m for m in _members(db, [incident_id])[incident_id] if m.status != "resolved"]
     acks = [build_ack(db, m, responder, message, now) for m in targets]
+    if actor is not None:
+        audit_service.record(db, actor, "incident.ack", now, target_type="incident", target_id=incident_id,
+                             detail={"responder": responder, "message": message, "reports": len(acks)})
     db.commit()
     return acks
 
 
-def set_incident_status(db: Session, incident_id: int, new: Status, now: int) -> list[SosMessage]:
+def set_incident_status(db: Session, incident_id: int, new: Status, now: int,
+                        actor: Optional[CurrentOperator] = None) -> list[SosMessage]:
     """Move every report forward to `new` (reports already at/after it are left alone)."""
     if db.get(Incident, incident_id) is None:
         raise IncidentNotFound(incident_id)
@@ -134,5 +142,8 @@ def set_incident_status(db: Session, incident_id: int, new: Status, now: int) ->
             changed.append(m)
     if not changed:
         raise InvalidTransition(f"all reports are already {new.value} or further")
+    if actor is not None:
+        audit_service.record(db, actor, "incident.status", now, target_type="incident", target_id=incident_id,
+                             detail={"to": new.value, "reports": len(changed)})
     db.commit()
     return changed

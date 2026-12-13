@@ -28,6 +28,8 @@ uvicorn app.main:app --reload --port 8000
 | `DATABASE_URL` | `sqlite:///./crisisnet.db` | SQLite or Postgres |
 | `SERVER_KEY_SEED` | – | Any secret string. Makes the ACK signing key stable across restarts and redeploys. Without it, a key is saved to `server_key.pem` on first start. |
 | `DEMO_MODE` | `true` | Enables `/api/v1/demo/*` (scenario player and **reset**). Set `false` for real use. |
+| `OPERATOR_PASSWORD` | – | Password of the first account, `admin`, created when no accounts exist (empty = random, printed in the log). Add more people in the dashboard (account menu → Team). |
+| `AUTH_SECRET`, `TOKEN_TTL_HOURS` | random, 12 | Token signing secret (set it so logins survive restarts) and token lifetime |
 | `INCIDENT_RADIUS_M` / `INCIDENT_WINDOW_MS` | 150 / 2 h | How close reports must be to merge into one incident |
 | `ACK_TTL_HOURS`, `FUTURE_SKEW_MS`, `MAX_BATCH` | 24, 5 min, 500 | Sync rules |
 | `CORS_ORIGINS`, `DASHBOARD_DIR` | – | Other front-end hosts; custom dashboard folder |

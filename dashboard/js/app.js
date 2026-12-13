@@ -4,20 +4,26 @@
 // response can never overwrite a newer live event.
 
 import {
-  ackIncident, fetchAllSos, fetchDetail, fetchStats, sendAck, setIncidentStatus, setStatus,
+  ackIncident, assignIncidentTeam, assignTeam, fetchAllSos, fetchDetail, fetchMe, fetchStats, fetchTeams, sendAck,
+  setIncidentStatus, setStatus,
 } from "./api.js";
-import { ensureLogin, logout } from "./auth.js";
-import { initDemo, onDemoEvent } from "./demo.js";
+import { anyOverlayOpen, initAccount, setMe } from "./admin.js";
+import { ensureLogin } from "./auth.js";
+import { applyDemoRole, initDemo, onDemoEvent } from "./demo.js";
 import { connectLive } from "./live.js";
+import { initTeams, openTeams, refreshTeams } from "./teams.js";
 import { clearMap, fitTo, focus, initMap, renderIncidents, renderMarkers } from "./map.js";
 import {
-  ICON, STATUSES, STATUS_LABEL, URGENCY, absTime, esc, needsText, nowMs, people, plural, relTime, setServerTime,
+  ICON, KIND_LABEL, STATUSES, STATUS_LABEL, URGENCY, absTime, auditText, esc, kindTag, needsText, nowMs, people,
+  plural, relTime, roleTag, setServerTime, suggestedKinds, teamMessage,
 } from "./format.js";
 
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
+  me: null,                // {username, name, role} of the signed-in operator
   sos: new Map(),          // id -> SosOut (SOS and STATUS messages)
+  teams: [],               // TeamOut[]: on-duty first, then by name
   stats: null,
   selectedId: null,
   detail: null,            // SosDetailOut of the selected item
@@ -30,11 +36,14 @@ const state = {
     status: new Set(["open", "acknowledged", "dispatched"]),
     urgency: new Set([0, 1, 2]),
     showStatus: true,
+    team: "",              // "" any | "none" no team yet | "<id>" that team
     q: "",
   },
 };
 
 const RESPONDER_KEY = "crisisnet.responder";
+/** Viewers can read everything but not reply or change status (the server enforces it too). */
+const canAct = () => state.me && state.me.role !== "viewer";
 const ACK_TEMPLATES = [
   "Help is coming. Stay where you are.",
   "Rescue team en route, ETA 20 min.",
@@ -68,8 +77,12 @@ function matchesFilters(s) {
   } else if (!f.status.has(s.status) || !f.urgency.has(s.urgency)) {
     return false;
   }
+  if (f.team) {
+    if (s.type === "STATUS") return false;
+    if (f.team === "none" ? s.team : s.team?.id !== Number(f.team)) return false;
+  }
   if (f.q) {
-    const hay = `${s.note || ""} ${needsText(s.needs)} ${s.origin_device_id} ${s.first_gateway_device_id} ${s.id}`.toLowerCase();
+    const hay = `${s.note || ""} ${needsText(s.needs)} ${s.origin_device_id} ${s.first_gateway_device_id} ${s.id} ${s.team?.name || ""}`.toLowerCase();
     if (!hay.includes(f.q)) return false;
   }
   return true;
@@ -81,6 +94,27 @@ function byPriority(a, b) {
   if (ra - rb || sa - sb) return ra - rb || sa - sb;
   if (state.sort === "triage" && b.triage_score !== a.triage_score) return b.triage_score - a.triage_score;
   return (a.urgency ?? 9) - (b.urgency ?? 9) || a.created_at - b.created_at || a.id.localeCompare(b.id);
+}
+
+/** Unresolved reports a team is on, most urgent first. */
+const teamJobs = (teamId) => [...state.sos.values()]
+  .filter((s) => s.type === "SOS" && s.team?.id === teamId && s.status !== "resolved").sort(byPriority);
+
+function setTeams(teams) {
+  state.teams = teams.slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
+  renderTeamFilter();
+  refreshTeams();
+  if (state.selectedId) { renderTeamBlock(); renderDetailBody(); }
+  scheduleRender();
+}
+
+function renderTeamFilter() {
+  const sel = $("#filter-team");
+  const known = state.teams.some((t) => String(t.id) === state.filters.team);
+  if (state.filters.team && state.filters.team !== "none" && !known) state.filters.team = "";
+  sel.innerHTML = `<option value="">Any</option><option value="none">No team yet</option>${state.teams.map((t) =>
+    `<option value="${t.id}">${esc(t.name)}${t.active ? "" : " (off duty)"}</option>`).join("")}`;
+  sel.value = state.filters.team;
 }
 
 const visibleItems = () => [...state.sos.values()].filter(matchesFilters).sort(byPriority);
@@ -189,7 +223,8 @@ function itemHtml(s, i) {
       </div>
       <div class="entry-needs">${esc(needsText(s.needs))}</div>
       <div class="entry-meta">${people(s.people_count)} · ${plural(s.hop_count, "hop")}${
-        s.incident_size > 1 ? ` · <span class="site-mark">${s.incident_size} at site</span>` : ""}</div>
+        s.incident_size > 1 ? ` · <span class="site-mark">${s.incident_size} at site</span>` : ""}${
+        s.team ? ` · <span class="team-mark">${esc(s.team.name)}</span>` : ""}</div>
       ${s.note ? `<div class="entry-note">${esc(s.note)}</div>` : ""}
     </div>
   </li>`;
@@ -302,6 +337,10 @@ function renderDetailBody() {
       <dt>Expires</dt><dd>${esc(relTime(s.expires_at))}</dd>
       <dt>Location</dt><dd>${s.lat.toFixed(5)}, ${s.lng.toFixed(5)} <span class="muted">±${Math.round(s.accuracy_m)} m</span>
         <a class="kv-link" href="https://www.google.com/maps?q=${s.lat},${s.lng}" target="_blank" rel="noopener">Map</a></dd>
+      ${isStatus ? "" : `<dt>Team</dt><dd>${s.team
+        ? `<b>${esc(s.team.name)}</b> <span class="muted">${esc(KIND_LABEL[s.team.kind] || s.team.kind)}${
+          teamContact(s.team.id) ? ` · ${esc(teamContact(s.team.id))}` : ""} · sent ${esc(relTime(s.assigned_at))}</span>`
+        : `<span class="muted">None sent yet</span>`}</dd>`}
       <dt>Origin device</dt><dd>${esc(s.origin_device_id)}</dd>
       <dt>Hops</dt><dd>${s.hop_count} of max ${s.max_hops}</dd>
       ${s.ref_id ? `<dt>Refers to</dt><dd><a href="#" data-goto="${esc(s.ref_id)}">${esc(s.ref_id.slice(0, 8))}…</a></dd>` : ""}
@@ -313,6 +352,7 @@ function renderDetailBody() {
     .sort((a, b) => b.created_at - a.created_at);
   const sightings = d ? d.sightings : [];
   const acks = d ? d.acks : [];
+  const history = d ? d.history || [] : [];
 
   $("#detail-extra").innerHTML = `
     ${siblings.length > 1 ? `<section class="block site">
@@ -324,10 +364,10 @@ function renderDetailBody() {
           <span class="site-needs">${esc(needsText(m.needs))}, ${people(m.people_count)}</span>
           <span class="tag s-${m.status}">${STATUS_LABEL[m.status]}</span>
         </a></li>`).join("")}</ul>
-      <div class="actions">
+      ${canAct() ? `<div class="actions">
         <button class="btn btn-line" data-incident-status="dispatched" ${siblings.every((m) => STATUSES.indexOf(m.status) >= 2) ? "disabled" : ""}>Dispatch all</button>
         <button class="btn btn-line" data-incident-status="resolved" ${siblings.every((m) => m.status === "resolved") ? "disabled" : ""}>Resolve all</button>
-      </div>
+      </div>` : ""}
     </section>` : ""}
     ${updates.length ? `<section class="block"><h3>Updates from this person</h3>${updates.map((u) => `
       <div class="logline"><div class="logline-head"><b>${esc(u.note || "No note")}</b><span>${esc(relTime(u.created_at))}</span></div>
@@ -353,6 +393,15 @@ function renderDetailBody() {
           <div class="logline-head"><b>${esc(a.responder)}</b><span>${esc(relTime(a.created_at))}</span></div>
           <div class="logline-msg">${esc(a.message)}</div>
           ${a.signature ? `<div class="fine sig-ok inline-ico">${ICON.check}Signed by the server, so phones can check it is real</div>` : ""}
+        </div>`).join("")}
+    </section>
+    <section class="block">
+      <h3>Activity <span class="count">${d ? history.length : ""}</span></h3>
+      <p class="fine">Who in the control room acted on this report.</p>
+      ${!d ? "" : !history.length ? `<p class="fine">No operator has acted on it yet.</p>` : history.map((e) => `
+        <div class="logline">
+          <div class="logline-head"><b>${esc(e.actor_name || e.actor)}${roleTag(e.actor_role)}</b><span title="${esc(absTime(e.at))}">${esc(relTime(e.at))}</span></div>
+          <div class="act-line">${auditText(e)}</div>
         </div>`).join("")}
     </section>`}`;
 
@@ -380,8 +429,18 @@ function renderDetailActions() {
   const s = state.sos.get(state.selectedId);
   const el = $("#detail-actions");
   if (!s || s.type === "STATUS") { el.innerHTML = ""; return; }
-  const responder = localStorage.getItem(RESPONDER_KEY) || "Control Room";
+  if (!canAct()) {
+    el.innerHTML = `<div class="block readonly">
+      <h3>View only</h3>
+      <p class="fine">Your account can read reports but not reply or change their status. Ask an admin for dispatcher access.</p>
+    </div>`;
+    return;
+  }
+  const responder = localStorage.getItem(RESPONDER_KEY) || state.me?.name || "Control Room";
+  teamEditing = false;
+  teamKey = "";
   el.innerHTML = `
+    <div id="team-block"></div>
     <form class="block reply" id="ack-form" autocomplete="off">
       <h3 id="ack-title">Reply to this person</h3>
       <p class="fine">Travels back through the phones with the next gateway sync, signed so it can't be faked.</p>
@@ -406,7 +465,140 @@ function renderDetailActions() {
   $("#ack-form").addEventListener("submit", onAck);
   $("#act-dispatch").addEventListener("click", () => onStatus("dispatched"));
   $("#act-resolve").addEventListener("click", () => onStatus("resolved"));
+  $("#team-block").addEventListener("click", onTeamClick);
+  $("#team-block").addEventListener("change", onTeamChange);
   updateActionStates();
+}
+
+// ----------------------------------------------------------- send a team ----
+
+let teamEditing = false;   // "Change team" open while a team is already assigned
+let teamKey = "";          // what the team block was last drawn from (skip needless redraws)
+
+const teamContact = (id) => state.teams.find((t) => t.id === id)?.contact || "";
+
+/** On-duty teams, best fit first: a kind matching the needs, then the least busy, then by name. */
+function rankedTeams(s) {
+  const kinds = suggestedKinds(s.needs);
+  const rank = (t) => { const i = kinds.indexOf(t.kind); return i < 0 ? kinds.length : i; };
+  return state.teams.filter((t) => t.active && t.id !== s.team?.id)
+    .map((t) => ({ t, jobs: teamJobs(t.id).length }))
+    .sort((a, b) => rank(a.t) - rank(b.t) || a.jobs - b.jobs || a.t.name.localeCompare(b.t.name))
+    .map(({ t, jobs }) => ({ t, jobs, fits: rank(t) < kinds.length }));
+}
+
+/** The "Rescue team" block above the reply form. Keeps the operator's choices across live redraws. */
+function renderTeamBlock() {
+  const el = $("#team-block");
+  const s = state.sos.get(state.selectedId);
+  if (!el || !s || s.type === "STATUS") return;
+  const options = rankedTeams(s);
+  const key = JSON.stringify([s.id, s.status, s.team, s.assigned_at, s.incident_size, teamEditing,
+    options.map((o) => [o.t.id, o.t.name, o.jobs]), state.teams.length]);
+  if (key === teamKey) return;
+  teamKey = key;
+  const prev = { team: $("#team-select")?.value, notify: $("#team-notify")?.checked, all: $("#team-all")?.checked };
+
+  const current = s.team ? `<div class="team-current">
+      ${kindTag(s.team.kind)}<b>${esc(s.team.name)}</b>
+      <span class="muted">${teamContact(s.team.id) ? `${esc(teamContact(s.team.id))} · ` : ""}sent ${esc(relTime(s.assigned_at))}</span>
+    </div>` : "";
+
+  let body;
+  if (s.status === "resolved") {
+    body = `<p class="fine">${s.team ? "This report is resolved." : "Resolved without a team."}</p>`;
+  } else if (s.team && !teamEditing) {
+    body = `<div class="actions team-acts">
+        <button type="button" class="btn btn-line btn-sm" data-team-change>Change team</button>
+        <button type="button" class="btn btn-line btn-sm" data-team-off>Take team off</button>
+      </div>`;
+  } else if (!options.length) {
+    body = `<p class="fine">${state.teams.some((t) => t.active) ? "Every team on duty is already on this report."
+      : "No team is on duty."} <a href="#" data-open-teams>See teams</a></p>`;
+  } else {
+    const multi = s.incident_size > 1;
+    body = `<div class="team-pick">
+        <select class="select" id="team-select" aria-label="Team to send">${options.map(({ t, jobs, fits }) =>
+          `<option value="${t.id}">${esc(t.name)} · ${esc(KIND_LABEL[t.kind] || t.kind)} · ${jobs ? `on ${jobs}` : "free"}${fits ? " · suggested" : ""}</option>`).join("")}
+        </select>
+        <button type="button" class="btn btn-ink" data-team-send>${s.team ? "Switch team" : "Send team"}</button>
+        ${teamEditing ? `<button type="button" class="mini-btn" data-team-cancel>Cancel</button>` : ""}
+      </div>
+      <label class="check"><input type="checkbox" id="team-notify" checked /> <span>Tell them: <q id="team-msg"></q></span></label>
+      ${multi ? `<label class="check"><input type="checkbox" id="team-all" checked /> <span>Send to all open reports at this site</span></label>` : ""}
+      <p class="fine team-note">Marks the report dispatched. The message goes back through the phones, signed, from the team.</p>`;
+  }
+
+  el.innerHTML = `<section class="block teamblock">
+      <h3>Rescue team</h3>
+      ${current}${body}
+    </section>`;
+
+  const sel = $("#team-select");
+  if (sel) {
+    if (prev.team && options.some((o) => String(o.t.id) === prev.team)) sel.value = prev.team;
+    if (prev.notify === false) $("#team-notify").checked = false;
+    if (prev.all === false && $("#team-all")) $("#team-all").checked = false;
+    updateTeamMsg();
+  }
+}
+
+function updateTeamMsg() {
+  const t = state.teams.find((x) => String(x.id) === $("#team-select")?.value);
+  if (t) $("#team-msg").textContent = teamMessage(t.name);
+}
+
+function onTeamChange(e) {
+  if (e.target.id === "team-select") updateTeamMsg();
+}
+
+async function onTeamClick(e) {
+  const s = state.sos.get(state.selectedId);
+  if (!s) return;
+  const b = e.target.closest("button, a");
+  if (!b) return;
+  if (b.hasAttribute("data-open-teams")) { e.preventDefault(); openTeams(); return; }
+  if (b.hasAttribute("data-team-change")) { teamEditing = true; renderTeamBlock(); return; }
+  if (b.hasAttribute("data-team-cancel")) { teamEditing = false; renderTeamBlock(); return; }
+  if (b.hasAttribute("data-team-off")) {
+    const name = s.team?.name;
+    b.disabled = true;
+    try {
+      upsert(await assignTeam(s.id, null));
+      toast(`${name} taken off`, "The report stays dispatched; send another team or resolve it.", "ok");
+    } catch (err) {
+      toast("Team not changed", err.message, "error");
+    }
+    afterTeamChange();
+    return;
+  }
+  if (b.hasAttribute("data-team-send")) {
+    const team = state.teams.find((x) => String(x.id) === $("#team-select").value);
+    if (!team) return;
+    const message = $("#team-notify").checked ? teamMessage(team.name) : null;
+    const all = s.incident_size > 1 && $("#team-all")?.checked;
+    b.disabled = true;
+    try {
+      if (all) await assignIncidentTeam(s.incident_id, team.id, message);
+      else upsert(await assignTeam(s.id, team.id, message));
+      toast(all ? `${team.name} sent to the site` : `${team.name} sent`,
+        message ? "They will hear it with the next gateway sync." : "Marked dispatched.", "ok");
+      teamEditing = false;
+    } catch (err) {
+      toast("Team not sent", err.message, "error");
+      b.disabled = false;
+    }
+    afterTeamChange();
+  }
+}
+
+function afterTeamChange() {
+  teamKey = "";
+  renderTeamBlock();
+  renderDetailBody();
+  loadDetail();
+  refreshTeams();
+  scheduleRender();
 }
 
 function updateCounter() {
@@ -417,7 +609,8 @@ function updateCounter() {
 
 function updateActionStates() {
   const s = state.sos.get(state.selectedId);
-  if (!s || s.type === "STATUS" || !$("#act-dispatch")) return;
+  if (!s || s.type === "STATUS" || !$("#act-dispatch")) return;  // also: viewers have no form
+  renderTeamBlock();
   const idx = STATUSES.indexOf(s.status);
   $("#act-dispatch").disabled = idx >= 2;
   $("#act-resolve").disabled = idx >= 3;
@@ -523,11 +716,30 @@ function beep() {
 
 // ----------------------------------------------------------- live data ----
 
-async function resync() {
+/** An admin may have changed this account's role or name: keep the UI in step with the server. */
+async function refreshMe() {
   try {
-    const [items, stats] = await Promise.all([fetchAllSos(), fetchStats()]);
+    const me = await fetchMe();
+    if (me.role === state.me.role && me.name === state.me.name) return;
+    const roleChanged = me.role !== state.me.role;
+    state.me = me;
+    setMe(me);
+    applyDemoRole(me.role);
+    if (roleChanged) {
+      toast("Your access changed", `You are now ${me.role}.`, "");
+      if (state.selectedId) { renderDetailActions(); renderDetailBody(); }
+      refreshTeams();
+    }
+  } catch { /* a 401 reloads to the login */ }
+}
+
+async function resync() {
+  refreshMe();
+  try {
+    const [items, stats, teams] = await Promise.all([fetchAllSos(), fetchStats(), fetchTeams()]);
     items.forEach(upsert);
     state.stats = stats;
+    setTeams(teams);
     state.loaded = true;
     if (!state.firstFitDone && items.length) {
       state.firstFitDone = true;
@@ -573,9 +785,13 @@ function onEvent(ev) {
       }
       if (created.length) { markFresh(created.map((s) => s.id)); announceNew(created); }
       if (selectedChanged) { renderDetailBody(); loadDetail(); }
+      refreshTeams();
       scheduleRender();
       break;
     }
+    case "teams":
+      setTeams(ev.items);
+      break;
     case "ack.created":
       if (ev.item.ack_for === state.selectedId) loadDetail();
       break;
@@ -623,7 +839,7 @@ function bindUi() {
     if (inc) onIncidentStatus(inc.dataset.incidentStatus);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) closeDetail();
+    if (e.key === "Escape" && !anyOverlayOpen() && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) closeDetail();
   });
 
   let searchTimer;
@@ -646,6 +862,7 @@ function bindUi() {
       toggle(state.filters.urgency, Number(b.dataset.urgency), b);
     }
   });
+  $("#filter-team").addEventListener("change", (e) => { state.filters.team = e.target.value; scheduleRender(); });
   document.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
     state.sort = b.dataset.sort;
     document.querySelectorAll("[data-sort]").forEach((x) => x.classList.toggle("on", x === b));
@@ -660,8 +877,19 @@ function bindUi() {
   });
 
   // keep relative times fresh; refetch every minute so waiting-time triage points stay current
-  setInterval(() => { scheduleRender(); if (state.selectedId) renderDetailBody(); }, 30_000);
+  setInterval(() => { scheduleRender(); refreshTeams(); if (state.selectedId) renderDetailBody(); }, 30_000);
   setInterval(resync, 60_000);
+}
+
+/** From the activity log: open a report, or the most urgent report of a site. */
+function gotoTarget({ type, id }) {
+  if (type === "incident") {
+    const top = incidentMembers(Number(id))[0];
+    if (top) return select(top.id);
+  } else if (state.sos.has(id)) {
+    return select(id);
+  }
+  toast("Not on the board any more", "That report was deleted (demo reset) or has not loaded yet.", "");
 }
 
 function toggle(set, value, btn) {
@@ -674,12 +902,13 @@ document.querySelectorAll("#detail-close, #demo-close").forEach((b) => { b.inner
 initMap($("#map"), select);
 bindUi();
 scheduleRender();
-const operator = await ensureLogin();
-const out = $("#logout-btn");
-out.hidden = false;
-out.textContent = `${operator}, log out`;
-out.addEventListener("click", logout);
-initDemo({ toast });
+state.me = await ensureLogin();
+initAccount({ me: state.me, toast, onGoto: gotoTarget });
+initDemo({ toast, role: state.me.role });
+initTeams({
+  toast, getTeams: () => state.teams, getJobs: teamJobs, isAdmin: () => state.me?.role === "admin",
+  onGoto: (id) => gotoTarget({ type: "sos", id }), onChanged: setTeams,
+});
 connectLive({ onEvent, onStatus: setConn });
 // expose for debugging in the browser console
 window.crisisnet = { state, nowMs };

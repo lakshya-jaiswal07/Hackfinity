@@ -125,6 +125,17 @@ class SightingOut(BaseModel):
     received_at: int
 
 
+TeamKind = Literal["BOAT", "MEDICAL", "SEARCH", "FIRE", "SUPPLIES", "OTHER"]
+
+
+class TeamRef(BaseModel):
+    """The team sent to a report (short form, inside SosOut)."""
+
+    id: int
+    name: str
+    kind: str
+
+
 class SosOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -157,11 +168,15 @@ class SosOut(BaseModel):
     incident_size: int = 1
     triage_score: int = 0
     triage_reasons: list[str] = Field(default_factory=list)
+    # v1.4: the rescue team currently sent (null = none yet)
+    team: Optional[TeamRef] = None
+    assigned_at: Optional[int] = None
 
 
 class SosDetailOut(SosOut):
     sightings: list[SightingOut]
     acks: list[AckOut]
+    history: list["AuditOut"] = Field(default_factory=list)  # operator actions, newest first
 
 
 class SosPage(BaseModel):
@@ -214,12 +229,126 @@ class ServerKeyOut(BaseModel):
     encryption_key: str             # base64 DER P-256 key phones seal lat/lng/note to (ECIES, see security.py)
 
 
+Role = Literal["viewer", "dispatcher", "admin"]
+USERNAME_PATTERN = r"^[A-Za-z0-9._-]{2,64}$"
+
+
 class LoginIn(BaseModel):
-    name: str = Field(min_length=1, max_length=128)
+    username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
 
 
 class LoginOut(BaseModel):
     token: str
+    username: str
     name: str
+    role: Role
     expires_at: int
+
+
+class MeOut(BaseModel):
+    username: str
+    name: str
+    role: Role
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=8, max_length=256)
+
+
+class OperatorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    username: str
+    name: str = Field(validation_alias="display_name")
+    role: Role
+    active: bool
+    created_at: int
+    last_login_at: Optional[int] = None
+
+
+class OperatorCreate(BaseModel):
+    username: str = Field(pattern=USERNAME_PATTERN)
+    name: str = Field(min_length=1, max_length=128)
+    role: Role
+    password: str = Field(min_length=8, max_length=256)
+
+
+class OperatorUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=128)
+    role: Optional[Role] = None
+    active: Optional[bool] = None
+    password: Optional[str] = Field(None, min_length=8, max_length=256)
+
+
+class AuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    at: int
+    actor: str
+    actor_name: str
+    actor_role: str
+    action: str
+    target_type: Optional[str] = None
+    target_id: Optional[str] = None
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuditPage(BaseModel):
+    items: list[AuditOut]
+    total: int
+    limit: int
+    offset: int
+# ---------- rescue teams (v1.4) ----------
+
+class TeamOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    kind: TeamKind
+    contact: Optional[str] = None
+    active: bool
+    created_at: int
+    updated_at: int
+    # current workload: unresolved reports assigned to the team
+    assigned: int = 0
+    people: int = 0
+    sos_ids: list[str] = Field(default_factory=list)
+
+
+def _clean(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    v = " ".join(v.split())
+    return v or None
+
+
+class TeamCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    kind: TeamKind = "OTHER"
+    contact: Optional[str] = Field(default=None, max_length=64)
+
+    _norm = field_validator("name", "contact", mode="before")(lambda v: _clean(v) if isinstance(v, str) else v)
+
+
+class TeamUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    kind: Optional[TeamKind] = None
+    contact: Optional[str] = Field(default=None, max_length=64)  # "" clears it
+    active: Optional[bool] = None
+
+    _norm = field_validator("name", mode="before")(lambda v: _clean(v) if isinstance(v, str) else v)
+
+
+class AssignIn(BaseModel):
+    """team_id null = take the team off. `message`, if given, is also sent to the person
+    as a signed ACK from the team (it travels back through the mesh)."""
+
+    team_id: Optional[int] = None
+    message: Optional[str] = Field(default=None, min_length=1, max_length=140)
+
+
+SosDetailOut.model_rebuild()

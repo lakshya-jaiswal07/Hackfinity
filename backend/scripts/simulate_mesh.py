@@ -36,7 +36,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--signed-rate", type=float, default=0.85,
                    help="fraction of messages signed by their (fake) phone")
     p.add_argument("--seed", type=int, default=None, help="RNG seed for reproducible runs")
-    p.add_argument("--password", default="", help="operator password, to print the server-side summary")
+    p.add_argument("--username", default="admin", help="operator account for the server-side summary")
+    p.add_argument("--password", default="", help="that account's password, to print the server-side summary")
     return p.parse_args()
 
 
@@ -117,7 +118,7 @@ def main() -> int:
 
         stats = None
         if a.password:  # the server-side summary is control-room data: needs an operator login
-            tok = http.post("/auth/login", json={"name": "simulator", "password": a.password}).json().get("token")
+            tok = http.post("/auth/login", json={"username": a.username, "password": a.password}).json().get("token")
             r = http.get("/stats", headers={"Authorization": f"Bearer {tok}"})
             stats = r.json() if r.status_code == 200 else None
 
@@ -125,7 +126,7 @@ def main() -> int:
     print(f"sent {totals['sent']} | accepted {totals['accepted']} | duplicates {totals['duplicates']} | "
           f"rejected {totals['rejected']} | distinct ACKs received {len(acks_seen)}")
     if stats is None:
-        print("(pass --password to also print the server-side summary)")
+        print("(pass --password (and --username if not admin) to also print the server-side summary)")
         return 0
     print(f"server: {stats['total']} SOS, {stats['total_sightings']} sightings, "
           f"{stats['total_people_affected']} people, avg hops {stats['avg_hop_count']}, "

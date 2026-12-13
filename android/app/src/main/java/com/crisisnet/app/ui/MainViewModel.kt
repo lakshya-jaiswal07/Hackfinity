@@ -12,6 +12,7 @@ import com.crisisnet.app.R
 import com.crisisnet.app.data.Fix
 import com.crisisnet.app.data.SosDraft
 import com.crisisnet.app.data.StoredMessage
+import com.crisisnet.app.map.OfflineMaps
 import com.crisisnet.app.mesh.MeshService
 import com.crisisnet.app.model.MeshMessage
 import com.crisisnet.app.sync.Gateway
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.maplibre.android.geometry.LatLngBounds
 
 /** Bridges the screens to the app's objects. Holds no business rules itself. */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -59,6 +61,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val events: SharedFlow<String> = _events
 
     private fun say(@StringRes id: Int, vararg args: Any) = _events.tryEmit(app.getString(id, *args))
+
+    // ---- offline map areas (Map tab)
+    val mapAreas = app.offlineMaps.areas
+    val mapProgress = app.offlineMaps.progress
+
+    init {
+        viewModelScope.launch {
+            app.offlineMaps.events.collect {
+                when (it) {
+                    OfflineMaps.Event.Saved -> say(R.string.ev_map_saved)
+                    OfflineMaps.Event.TooBig -> say(R.string.ev_map_too_big)
+                    OfflineMaps.Event.Deleted -> say(R.string.ev_map_deleted)
+                    is OfflineMaps.Event.Failed -> say(R.string.ev_map_failed, it.reason)
+                }
+            }
+        }
+    }
+
+    fun refreshMapAreas() = app.offlineMaps.refresh()
+    fun saveMapArea(bounds: LatLngBounds, name: String) = app.offlineMaps.save(bounds, name)
+    fun resumeMapArea(id: Long) = app.offlineMaps.resume(id)
+    fun cancelMapSave() = app.offlineMaps.cancel()
+    fun deleteMapArea(id: Long) = app.offlineMaps.delete(id)
 
     fun onPermissionsGranted() {
         MeshService.start(app)

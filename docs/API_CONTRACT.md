@@ -1,4 +1,4 @@
-# CrisisNet API Contract — v1.3
+# CrisisNet API Contract — v1.4
 
 **This file is the source of truth for the Android app and the dashboard.** If the code and this file disagree, raise it. Don't guess.
 
@@ -7,7 +7,7 @@
 - **Every timestamp is epoch milliseconds (UTC, integer).**
 - Unknown fields in a mesh message are ignored. You can add fields on the phone without breaking the server.
 - Interactive docs are at `/docs` while the server is running.
-- **Operator login (v1.3):** `/sos/*`, `/incidents/*`, `/stats`, the demo actions and `WS /ws` need `Authorization: Bearer <token>` from `POST /auth/login` (`401` otherwise). Phones never log in: `/sync`, `/server-key`, `/health` and the SMS webhook (its own `?key=`) stay open. See section 9.
+- **Operator login (v1.3):** `/sos/*`, `/incidents/*`, `/stats`, the demo actions and `WS /ws` need `Authorization: Bearer <token>` from `POST /auth/login` (`401` otherwise). Phones never log in: `/sync`, `/server-key`, `/health` and the SMS webhook (its own `?key=`) stay open. See section 9. **Roles (v1.4):** `viewer` can read everything; `dispatcher` can also ACK, change status and run demos; `admin` can also manage accounts, read the audit log and reset demo data. A missing role gives `403`.
 
 ---
 
@@ -183,7 +183,8 @@ Response `200`:
       "first_received_at": 1765527100000,
       "first_gateway_device_id": "gw-phone-77",
       "sighting_count": 2,
-      "updated_at": 1765527400000
+      "updated_at": 1765527400000,
+      "team": {"id": 1, "name": "Boat Alpha", "kind": "BOAT"}, "assigned_at": 1765527400000
     }
   ],
   "total": 1, "limit": 50, "offset": 0
@@ -260,6 +261,7 @@ Counts cover `type = SOS` only.
 | `sos.upsert` | `{"type":"sos.upsert","items":[SosOut, ...]}` | A message was created or changed: new SOS, new sighting, ACK, or status change. One event per `/sync` batch. An identical retry sends nothing. |
 | `ack.created` | `{"type":"ack.created","item":ACK}` | `POST /sos/{id}/ack` succeeded. It is followed by a `sos.upsert` for that SOS. |
 | `stats` | `{"type":"stats","item":StatsOut}` | After every change (same shape as `GET /stats`). |
+| `teams` | `{"type":"teams","items":[TeamOut, ...]}` | A team was added or edited (v1.4). Sending a team arrives as `sos.upsert` (the report's `team`). |
 | `ping` | `{"type":"ping"}` | Every 25 s when the feed is idle. If a client hears nothing for about 60 s, it should reconnect. |
 | `resync` | `{"type":"resync"}` | The client fell more than 1000 events behind. Its backlog was dropped, so it must refetch full state. |
 | `reset` | `{"type":"reset"}` | Demo reset deleted all data. Clear local state. |
@@ -307,9 +309,11 @@ Reports close together are grouped into an **incident** (section 7).
 
 ## 4. Errors
 - `422`: request body or query failed validation (FastAPI's standard `{"detail": [...]}` shape). For `/sync` this happens only if the *envelope* is malformed. Bad individual messages go in `rejected` instead.
+- `401`: no or invalid operator token. `403`: the operator's role is too low for this action.
 - `404`: unknown SOS id. `409`: invalid status transition. `413`: more than 500 messages in one `/sync`.
 
 ## 5. Changelog
+- **v1.4**: operator accounts with roles (viewer / dispatcher / admin). `POST /auth/login` now takes `username` instead of `name` and returns `username`, `name`, `role`. New `POST /auth/password`, `/operators` (admin), `GET /audit` (admin). `GET /sos/{id}` gains `history` (audit entries). Rescue teams (section 12): `/teams`, `POST /sos/{id}/assign`, `POST /incidents/{id}/assign`, `team` + `assigned_at` on every SOS, the `teams` live event. ACK, status and demo actions need `dispatcher` (`403` otherwise), `POST /demo/reset` needs `admin` and keeps accounts, teams and the audit log. The phone-facing endpoints are unchanged.
 - **v1.3**: operator login (`POST /auth/login`, `GET /auth/me`, bearer token on control-room endpoints and `?token=` on `WS /ws`), optional `sealed` field on mesh messages, `encryption_key` on `GET /server-key`, SMS fallback webhook `POST /sms/inbound`. Phones built for v1.2 keep working unchanged.
 - **v1.2 (Phases 3 + 4)**: signatures are now verified (`signature_status`), ACKs carry a server `signature`, new `GET /server-key`, incidents (`incident_id`, `incident_size`, `/incidents`), triage (`triage_score`, `triage_reasons`, `sort=triage`), stats `incidents` and `verified`, demo endpoints and the `reset` / `demo.*` live events. All additions are backwards compatible.
 - **v1.1 (Phase 2)**: added the `WS /ws` live feed. The REST API is unchanged.
@@ -361,7 +365,7 @@ Bad signatures are **flagged, never dropped**: in a disaster, a possibly-real SO
 
 ## 8. Demo mode (`DEMO_MODE=true`)
 
-Scripted scenarios that go through the **real** `/sync` code path, so everything on the dashboard is genuine. Off by default (`DEMO_MODE=false`). The actions need an operator token (`401`) and return `404` when demo mode is off.
+Scripted scenarios that go through the **real** `/sync` code path, so everything on the dashboard is genuine. Off by default (`DEMO_MODE=false`). The actions need a `dispatcher` token (`401` / `403`) and return `404` when demo mode is off.
 
 | endpoint | what it does |
 |---|---|
@@ -369,11 +373,27 @@ Scripted scenarios that go through the **real** `/sync` code path, so everything
 | `POST /demo/story?pace=1` | The Asha → Ravi → Meera story in 9 steps: SOS hops across offline phones, reaches a gateway, the control room ACKs (waits ~12 s for the presenter, else auto-ACKs), the ACK travels back. `pace` 0 = instant. |
 | `POST /demo/flood?count=40&duration_s=60` | Many SOS trickle in through several gateways, with duplicates, incidents, STATUS updates and one tampered message. |
 | `POST /demo/stop` | Stops the running scenario. |
-| `POST /demo/reset` | Stops the scenario and **deletes all data**. Sends the `reset` live event. |
+| `POST /demo/reset` | Admin only. Stops the scenario and **deletes all mesh data** (accounts, teams and the audit log are kept). With demo mode on, the server also creates 5 sample teams at startup if there are none. Sends the `reset` live event. |
 
-## 9. Operator login
+## 9. Operator accounts, roles and the audit log (v1.4)
 
-`POST /auth/login` with `{"name": "Priya", "password": "..."}` returns `{"token": "...", "name": "Priya", "expires_at": 1765..}` or `401` (wrong password); `429` after 10 failures from one client in 5 minutes. The password is `OPERATOR_PASSWORD` (if unset, a random one is generated and printed in the server log at startup). Tokens are HMAC-signed `<name_b64>.<expires_ms>.<mac>`, valid `TOKEN_TTL_HOURS` (default 12). `GET /auth/me` returns `{"name": ...}` for a valid token.
+**Login.** `POST /auth/login` with `{"username": "priya", "password": "..."}` returns `{"token": "...", "username": "priya", "name": "Priya Nair", "role": "dispatcher", "expires_at": 1765..}`, or `401` (wrong username or password, or a disabled account); `429` after 10 failures from one client in 5 minutes. Usernames are case-insensitive. `GET /auth/me` returns `{"username", "name", "role"}`. `POST /auth/password` with `{"current_password", "new_password"}` (min 8 chars) changes your own password, signs out your other sessions and returns a fresh login response; `400` if the current password is wrong.
+
+**First start.** If there are no accounts, the server creates `admin` (role admin) with `OPERATOR_PASSWORD`, or a random password printed in the server log.
+
+**Tokens.** HMAC-signed `<username_b64>.<token_version>.<expires_ms>.<mac>`, valid `TOKEN_TTL_HOURS` (default 12). The account is re-read on every request, so a role change applies at once; disabling an account or resetting its password bumps `token_version` and signs it out everywhere.
+
+| role | can |
+|---|---|
+| `viewer` | read SOS, incidents, stats, the live feed |
+| `dispatcher` | + ACK, change status (one report or an incident), run demo scenarios |
+| `admin` | + manage accounts, read the audit log, reset demo data |
+
+**Accounts (admin).** `GET /operators` → list of `{username, name, role, active, created_at, last_login_at}`. `POST /operators` with `{username, name, role, password}` → `201` (`409` if the username is taken; usernames match `^[A-Za-z0-9._-]{2,64}$`). `PATCH /operators/{username}` with any of `{name, role, active, password}`. `409` if the change would leave no active admin.
+
+**Audit log (admin).** `GET /audit?action=&actor=&target_type=&target_id=&limit=50&offset=0` → `{items, total}`, newest first. `action` is a prefix (`sos.` matches `sos.ack` and `sos.status`). Each item: `{id, at, actor, actor_name, actor_role, action, target_type, target_id, detail}`. Actions: `sos.ack`, `sos.status`, `sos.assign`, `sos.unassign`, `incident.ack`, `incident.status`, `incident.assign`, `incident.unassign`, `team.create`, `team.update`, `operator.create`, `operator.update`, `operator.password`, `auth.login`, `auth.login_failed`, `demo.story`, `demo.flood`, `demo.stop`, `demo.reset`. Entries are written in the same transaction as the action and are never edited.
+
+`GET /sos/{id}` includes `history`: the audit entries for that report and its incident, oldest first.
 
 ## 10. Sealed fields (location + note encryption)
 
@@ -393,3 +413,26 @@ The origin phone keeps its own message in plain text and seals it each time it s
 CN1|<id>|<origin_device_id>|<lat_e6>|<lng_e6>|<accuracy_m>|<urgency>|<needs>|<people>|<created_at>|<expires_at>|<signature>|<note>
 ```
 `needs` = letters `M T F E S O` (MEDICAL, TRAPPED, FOOD_WATER, EVACUATION, SHELTER, OTHER); coordinates are integer micro-degrees. The note is last and may contain `|`. It is stored through the normal `/sync` rules with gateway `sms-gateway` and relay path `[origin, "sms-gateway"]`, so the same SOS arriving by SMS and by the mesh is stored once. The SMS has no room for the public key: the signature is checked against the key the device used before (pinned on first use); from an unknown device it counts as `unsigned`.
+
+## 12. Rescue teams (v1.4)
+
+A team is a unit the control room can send: a boat crew, medics, a search team. Teams are never deleted; an off-duty team (`active: false`) keeps the reports it has but cannot be sent to new ones.
+
+| endpoint | who | what |
+|---|---|---|
+| `GET /teams` | any operator | Every team, on duty first, then by name: `{id, name, kind, contact, active, created_at, updated_at, assigned, people, sos_ids}`. `assigned` / `people` / `sos_ids` are its **unresolved** reports. |
+| `POST /teams` | admin | `{name (1–64), kind, contact? (≤64)}` → `201`. `409` if the name is taken (ignoring case). |
+| `PATCH /teams/{id}` | admin | Any of `{name, kind, contact, active}`. `contact: ""` clears it. |
+| `POST /sos/{id}/assign` | dispatcher | `{team_id, message?}` → SosOut. `team_id: null` takes the team off. |
+| `POST /incidents/{id}/assign` | dispatcher | Same body; applies to every unresolved report at the site → IncidentOut. |
+
+`kind` is one of `BOAT`, `MEDICAL`, `SEARCH`, `FIRE`, `SUPPLIES`, `OTHER`.
+
+Sending a team:
+- sets the report's `team` and `assigned_at` (one team per report; sending another replaces it),
+- moves the report forward to `dispatched` (never backwards; taking the team off leaves the status alone),
+- with `message`, also creates a signed ACK with `responder` = the team's name, so the person's phone shows e.g. "Boat Alpha: Boat Alpha is on the way to you." after the next gateway sync,
+- is logged (`sos.assign` / `incident.assign` with the team and the message).
+
+`409` when the team is off duty, the report is resolved or is a STATUS update, the same team is already on it (and no `message` was given), or there is no team to take off. `404` for an unknown report, site or team.
+

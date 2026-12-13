@@ -62,6 +62,30 @@ export const ackIncident = (id, responder, message) =>
 export const setIncidentStatus = (id, status) =>
   request("PATCH", `/incidents/${encodeURIComponent(id)}/status`, { status });
 export const fetchDemoState = () => request("GET", "/demo");
-export const login = (name, password) => request("POST", "/auth/login", { name, password });
+export const login = (username, password) => request("POST", "/auth/login", { username, password });
 export const fetchMe = () => request("GET", "/auth/me");
+export const changePassword = (current_password, new_password) =>
+  request("POST", "/auth/password", { current_password, new_password });
+
+// Admin: accounts and the activity log
+export const fetchOperators = () => request("GET", "/operators");
+export const createOperator = (body) => request("POST", "/operators", body);
+export const updateOperator = (username, body) =>
+  request("PATCH", `/operators/${encodeURIComponent(username)}`, body);
+export function fetchAudit({ action = "", actor = "", limit = 50, offset = 0 } = {}) {
+  const q = new URLSearchParams({ limit, offset });
+  if (action) q.set("action", action);
+  if (actor) q.set("actor", actor);
+  return request("GET", `/audit?${q}`);
+}
 export const demoAction = (path) => request("POST", `/demo/${path}`);
+
+// Rescue teams
+export const fetchTeams = () => request("GET", "/teams");
+export const createTeam = (body) => request("POST", "/teams", body);
+export const updateTeam = (id, body) => request("PATCH", `/teams/${encodeURIComponent(id)}`, body);
+/** Send a team (team_id null = take it off). `message` also goes to the person as an ACK from the team. */
+export const assignTeam = (sosId, team_id, message) =>
+  request("POST", `/sos/${encodeURIComponent(sosId)}/assign`, { team_id, message: message || null });
+export const assignIncidentTeam = (incidentId, team_id, message) =>
+  request("POST", `/incidents/${encodeURIComponent(incidentId)}/assign`, { team_id, message: message || null });

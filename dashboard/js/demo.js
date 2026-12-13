@@ -8,12 +8,17 @@ import { ICON, esc } from "./format.js";
 const $ = (sel) => document.querySelector(sel);
 let hideTimer = null;
 
-export async function initDemo({ toast }) {
+let enabled = false;
+let role = "viewer";
+
+export async function initDemo({ toast, role: myRole }) {
+  role = myRole;
   let st;
   try { st = await fetchDemoState(); } catch { return; }
   if (!st.enabled) return;
+  enabled = true;
+  applyDemoRole(role);
   const btn = $("#demo-btn"), menu = $("#demo-menu");
-  btn.hidden = false;
   btn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
   document.addEventListener("click", () => { menu.hidden = true; });
   menu.addEventListener("click", async (e) => {
@@ -29,6 +34,14 @@ export async function initDemo({ toast }) {
     }
   });
   $("#demo-close").addEventListener("click", hideOverlay);
+}
+
+/** Viewers can't run scenarios; only admins see "Reset" (it deletes every report). */
+export function applyDemoRole(next) {
+  role = next;
+  $("#demo-btn").hidden = !enabled || role === "viewer";
+  const reset = $('#demo-menu [data-demo="reset"]');
+  if (reset) reset.hidden = role !== "admin";
 }
 
 function hideOverlay() { $("#demo-overlay").hidden = true; }

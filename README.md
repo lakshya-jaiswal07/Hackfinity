@@ -40,6 +40,8 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 - **Encrypted location**: once the phone has been online once, its SOS location and note are encrypted for the control room. Phones relaying it see 🔒 instead of where the person is.
 - **SMS fallback**: no data but a text can get out? The SOS is also sent as one compact SMS to the control room's number (Settings → SMS fallback, or `-PsmsNumber=+91...`). An "Also send by SMS" button works too, even without the SMS permission.
 - **Share the app offline**: Mesh → *Share the app* sends the APK to a phone next to you over Quick Share / Bluetooth, no internet or Play Store needed.
+- **Map tab**: every SOS the phone carries on a dark street map, with your own position. Tap a pin for who needs what, how far away it is and in which direction. 🔒 sealed reports are counted but not placed.
+- **Offline maps**: *Save this area* downloads the streets you are looking at (up to ~40 km across, usually 5–30 MB) while there is internet, so the map still works in a flood with no network. Saved areas are listed with their size and can be deleted.
 - **Hindi**: the whole app is in English and Hindi, with icons on every need. Switch in Settings → Language (Android 13+) or via the phone's language.
 
 **On the server**
@@ -50,13 +52,17 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 - **Signature check**: every SOS is shown as ✓ Verified sender, Unsigned, ⚠ Signature invalid (changed on the way) or ⚠ Device key changed. Bad signatures are flagged but never dropped, because a real SOS must never be lost.
 - **Status flow**: open → acknowledged → dispatched → resolved (forward only).
 
-- **Operator login**: everything except the phones' endpoints needs a login (`OPERATOR_PASSWORD`). Without it nobody can read victims' locations, send a fake "help is coming", or wipe the data.
+- **Operator accounts with roles**: everything except the phones' endpoints needs a login. *Viewer* can watch, *dispatcher* can reply and change status, *admin* can also add people, reset passwords and disable accounts. Without a login nobody can read victims' locations, send a fake "help is coming", or wipe the data.
+- **Rescue teams**: the boats, medics and search teams the control room can send. Sending one marks the report dispatched and (optionally) tells the person *"Boat Alpha is on the way to you"*, signed, through the mesh. One click can send a team to a whole site. A team's workload is its reports that are not resolved yet.
+- **Audit log**: every reply, status change, login and demo action is recorded with who did it and when. It is shown per report and in the admin's *Activity log*.
 - **SMS webhook**: `POST /api/v1/sms/inbound?key=...` takes Twilio's webhook (or JSON from any SMS-gateway app) and stores the SOS through the normal sync rules.
 
 **On the dashboard**
 - Live map with pins coloured by urgency, a list ranked by triage, KPIs, and filters. Updates arrive over WebSocket without refreshing.
 - Detail panel: route the message took (each hop), every sighting, triage breakdown, signature, other reports at the same spot, and updates from the same person.
-- Actions: Acknowledge (with message), Dispatch, Resolve, for one report or the whole incident.
+- Actions: Acknowledge (with message), Dispatch, Resolve, for one report or the whole incident. The detail panel shows an *Activity* timeline of who did what.
+- **Teams**: in a report, *Rescue team* suggests a team that fits the needs (trapped → search & rescue, medical → medics, evacuation → boat), least busy first. The **Teams** board (top bar) shows who is free and what each team is on; admins add teams and put them on or off duty. The queue can filter by team or "No team yet", and pins with a team on the way get a small blue flag.
+- Account menu (top right): change your password; admins also get **Team** (add operators, change roles, reset passwords, disable) and **Activity log** (filter by action or person, jump to the report).
 - **▶ Demo** menu for presentations (see below).
 
 ---
@@ -70,7 +76,7 @@ python -m venv .venv; .venv\Scripts\activate; pip install -r requirements.txt
 $env:OPERATOR_PASSWORD="choose-one"; $env:DEMO_MODE="true"   # optional; without a password one is printed in the log
 uvicorn app.main:app --port 8000
 ```
-Open **http://127.0.0.1:8000/** and log in with any name and the operator password. Tests: `pytest`. If you ran an older version before, delete `backend/crisisnet.db` first (the schema changed).
+Open **http://127.0.0.1:8000/** and log in as **`admin`** with the operator password, then add your colleagues under the account menu → *Accounts*, and your rescue units under **Teams** (demo mode starts with 5 sample teams). Tests: `pytest`. If you ran an older version before, delete `backend/crisisnet.db` first (the schema changed).
 
 **Android app** (Android Studio, or the command line):
 ```bash
@@ -79,7 +85,7 @@ cd android
 JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ./gradlew assembleDebug -PserverUrl=http://<your-laptop-ip>:8000
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-- Emulator: the default URL `http://10.0.2.2:8000` already points at your laptop.
+- Emulator: the default URL `http://10.0.2.2:8000` already points at your laptop. The APK is built for real phones (ARM, ~22 MB); for a fast x86 emulator add `-Pemulator=true`.
 - Real phones on the same Wi-Fi: start the server with `--host 0.0.0.0` and use your laptop's IP, or use a deployed / tunnelled URL (below). The URL can also be changed in the app's **Settings**.
 - The mesh needs **real phones** (emulators have no Bluetooth). Android 8.0+, Google Play services.
 
@@ -136,4 +142,4 @@ Production notes: run **one** worker (the live feed is in-memory), set `DEMO_MOD
 - Messages expire after 24 h and a message makes at most 10 hops. When two phones meet, they compare at most 600 message ids (newest first), so very large backlogs spread more slowly.
 - The dashboard map tiles and Leaflet load from the internet (the control room is assumed to be online).
 - Phones that have never been online can only verify ACKs if the control-room key was built into the app (`-PserverKey=…` from `GET /api/v1/server-key`).
-- There are no user accounts on the dashboard yet. Put it behind a login or VPN before real use.
+- Map tiles on the phone come from OpenFreeMap: an area must be saved while online to be usable offline.

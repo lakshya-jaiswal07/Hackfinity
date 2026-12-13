@@ -30,8 +30,19 @@
           <button data-demo="reset" class="danger"><span class="menu-k">Reset</span>Delete all reports</button>
         </div>
       </div>
+      <button class="text-btn" id="teams-btn" title="Rescue teams and what they are on">Teams</button>
       <button class="text-btn" id="sound-toggle" aria-pressed="false" title="Sound alert for new critical reports">Sound off</button>
-      <button class="text-btn" id="logout-btn" hidden title="Log out">Log out</button>
+      <div class="demo-wrap" id="account-wrap" hidden>
+        <button class="text-btn account-btn" id="account-btn" aria-haspopup="true">
+          <span id="account-name"></span><span class="role-tag" id="account-role"></span>
+        </button>
+        <div class="menu" id="account-menu" hidden>
+          <button data-account="team" data-admin-only><span class="menu-k">Staff</span>Accounts and roles</button>
+          <button data-account="activity" data-admin-only><span class="menu-k">Log</span>Who did what, and when</button>
+          <button data-account="password"><span class="menu-k">Key</span>Change your password</button>
+          <button data-account="logout" class="sep"><span class="menu-k">Exit</span>Log out</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -66,6 +77,13 @@
           <button class="chip on u2" data-urgency="2">Medium</button>
           <button class="chip on" data-show-status="1" title="Updates sent by people in the field">Updates</button>
         </div>
+        <div class="sort team-filter">
+          <span>Team</span>
+          <select class="select select-sm" id="filter-team" aria-label="Team filter">
+            <option value="">Any</option>
+            <option value="none">No team yet</option>
+          </select>
+        </div>
         <div class="sort" role="group" aria-label="Sort order">
           <span>Order by</span>
           <button class="sort-btn on" data-sort="triage" title="Highest priority score first">Priority</button>
@@ -85,6 +103,7 @@
         <div><span class="lg-dot ring"></span>Replied to</div>
         <div><span class="lg-dot hollow"></span>Resolved</div>
         <div><span class="lg-dot update"></span>Field update</div>
+        <div><span class="lg-dot teamed"></span>Team sent</div>
         <div><span class="lg-site"></span>Site, 2+ reports</div>
       </div>
 
@@ -122,12 +141,109 @@
       <div class="login-mark">CrisisNet</div>
       <h2 class="login-title">Control room sign-in</h2>
       <p class="login-note">Reports here hold people's exact locations. Operators only.</p>
-      <label for="login-name">Your name, as shown on replies</label>
-      <input id="login-name" maxlength="128" required autocomplete="username" />
+      <label for="login-name">Username</label>
+      <input id="login-name" maxlength="64" required autocomplete="username" autocapitalize="none" spellcheck="false" />
       <label for="login-password">Password</label>
       <input id="login-password" type="password" required autocomplete="current-password" />
       <p class="login-error" id="login-error" role="alert"></p>
       <button type="submit" class="btn btn-ink">Sign in</button>
+    </form>
+  </div>
+
+  <!-- Admin: accounts and the activity log -->
+  <div class="overlay" id="admin" hidden>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+      <header class="panel-head">
+        <h2 class="panel-title" id="admin-title">Accounts</h2>
+        <nav class="tabs" role="tablist">
+          <button class="tab" role="tab" data-tab="team">Accounts</button>
+          <button class="tab" role="tab" data-tab="activity">Activity log</button>
+        </nav>
+        <button class="icon-btn" id="admin-close" aria-label="Close (Esc)"></button>
+      </header>
+      <div class="panel-body" id="admin-team" hidden>
+        <div class="roles-help">
+          <div><span class="role-tag r-viewer">Viewer</span><p>Sees every report, the map and the live feed. Cannot change anything.</p></div>
+          <div><span class="role-tag r-dispatcher">Dispatcher</span><p>Everything a viewer can, plus reply to people, send rescue teams and move reports to dispatched or resolved.</p></div>
+          <div><span class="role-tag r-admin">Admin</span><p>Everything a dispatcher can, plus manage accounts and teams, read the activity log and reset demo data.</p></div>
+        </div>
+        <ol class="roster" id="roster"></ol>
+        <form class="addform" id="add-form" autocomplete="off">
+          <h3>Add an operator</h3>
+          <div class="addform-grid">
+            <label>Full name<input id="add-name" maxlength="128" required placeholder="e.g. Asha Verma" /></label>
+            <label>Username<input id="add-username" maxlength="64" required pattern="[A-Za-z0-9._\-]{2,64}" placeholder="e.g. asha" autocapitalize="none" spellcheck="false" title="2 to 64 letters, digits, dots, dashes or underscores" /></label>
+            <label>Role<select id="add-role" class="select"><option value="viewer">Viewer</option><option value="dispatcher" selected>Dispatcher</option><option value="admin">Admin</option></select></label>
+            <label>First password
+              <span class="pw-row"><input id="add-password" minlength="8" maxlength="256" required class="mono" /><button type="button" class="mini-btn" id="add-generate">Generate</button></span>
+            </label>
+          </div>
+          <p class="fine">Give the password to the person in person. They can change it from their own menu after signing in.</p>
+          <p class="form-error" id="add-error" role="alert"></p>
+          <div class="actions"><button class="btn btn-ink" type="submit">Create account</button></div>
+        </form>
+      </div>
+      <div class="panel-body" id="admin-activity" hidden>
+        <div class="act-filters">
+          <select class="select" id="act-kind" aria-label="Kind of action">
+            <option value="">Everything</option>
+            <option value="sos.">Replies and status, single report</option>
+            <option value="incident.">Replies and status, whole site</option>
+            <option value="operator.">Account changes</option>
+            <option value="team.">Team changes</option>
+            <option value="auth.">Sign-ins</option>
+            <option value="demo.">Demo</option>
+          </select>
+          <select class="select" id="act-actor" aria-label="Operator"><option value="">Every operator</option></select>
+          <span class="act-count" id="act-count"></span>
+        </div>
+        <ol class="actlog" id="actlog"></ol>
+        <div class="actions"><button class="btn btn-line" id="act-more" hidden>Show older</button></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Rescue teams: everyone sees the board; admins add and edit teams -->
+  <div class="overlay" id="teams" hidden>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="teams-title">
+      <header class="panel-head">
+        <h2 class="panel-title" id="teams-title">Teams</h2>
+        <p class="panel-sub" id="teams-sub"></p>
+        <button class="icon-btn" id="teams-close" aria-label="Close (Esc)"></button>
+      </header>
+      <div class="panel-body">
+        <ol class="roster teamboard" id="teamboard"></ol>
+        <form class="addform" id="team-add" autocomplete="off" hidden>
+          <h3>Add a team</h3>
+          <div class="addform-grid team-grid">
+            <label>Name<input id="team-add-name" maxlength="64" required placeholder="e.g. Boat Charlie" /></label>
+            <label>Kind<select id="team-add-kind" class="select"></select></label>
+            <label>Radio or phone<input id="team-add-contact" maxlength="64" placeholder="e.g. VHF ch. 16" /></label>
+          </div>
+          <p class="form-error" id="team-add-error" role="alert"></p>
+          <div class="actions"><button class="btn btn-ink" type="submit">Add team</button></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Change your own password -->
+  <div class="overlay" id="pw-modal" hidden>
+    <form class="panel panel-sm" id="pw-form" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+      <div class="login-mark">Your account</div>
+      <h2 class="login-title" id="pw-title">Change password</h2>
+      <p class="login-note">Other browsers signed in to your account will be signed out.</p>
+      <label for="pw-current">Current password</label>
+      <input id="pw-current" type="password" required autocomplete="current-password" />
+      <label for="pw-new">New password, at least 8 characters</label>
+      <input id="pw-new" type="password" required minlength="8" autocomplete="new-password" />
+      <label for="pw-again">New password again</label>
+      <input id="pw-again" type="password" required minlength="8" autocomplete="new-password" />
+      <p class="login-error" id="pw-error" role="alert"></p>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-line" id="pw-cancel">Cancel</button>
+        <button type="submit" class="btn btn-ink">Change password</button>
+      </div>
     </form>
   </div>
 

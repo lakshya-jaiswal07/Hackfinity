@@ -4,6 +4,7 @@ Event shapes (see docs/API_CONTRACT.md, "Live feed"):
     {"type": "sos.upsert",  "items": [SosOut, ...]}
     {"type": "ack.created", "item": AckOut}
     {"type": "stats",       "item": StatsOut}
+    {"type": "teams",       "items": [TeamOut, ...]}   (a team was added or edited)
     {"type": "demo.step" | "demo.done" | "reset", ...}   (demo mode)
 """
 from collections.abc import Iterable
@@ -49,3 +50,11 @@ def publish_ack_created(db: Session, acks: Iterable[Ack], now: int, hub: LiveHub
 
 def publish_stats(db: Session, hub: LiveHub = default_hub) -> None:
     hub.publish({"type": "stats", "item": get_stats(db).model_dump(mode="json")})
+
+
+def publish_teams(db: Session, hub: LiveHub = default_hub) -> None:
+    """Publish the full team list (names, duty, workload) after a team is added or edited."""
+    if hub.subscriber_count == 0:
+        return
+    from app.services.team_service import list_teams  # team_service -> sos_service -> (this module's imports)
+    hub.publish({"type": "teams", "items": [t.model_dump(mode="json") for t in list_teams(db)]})
