@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>CrisisNet: how an SOS gets out when the network is down</title>
+<title>CrisisNet: one SOS, told as you scroll</title>
 <meta name="theme-color" content="#000000" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -118,24 +118,57 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
   .cap { font-size: 18px; max-width: 92%; } .cap b { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+html, body { background: #000; }
+.track { height: calc(12 * 100vh); }
+.stage { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: 12px; }
+.frame { position: relative; width: 100%; height: 100%; background: #fff; overflow: hidden; }
+.scene { position: absolute; inset: 0; opacity: 0; clip-path: inset(0 100% 0 0); transition: clip-path .7s cubic-bezier(.7,0,.2,1), opacity .2s; }
+.scene.on { opacity: 1; clip-path: inset(0 0 0 0); }
+.scene.past { opacity: 0; transition: opacity .5s; clip-path: inset(0 0 0 0); }
+.scene:not(.on) * { animation-play-state: paused !important; }
+.scene > svg { position: absolute; left: 4%; top: 7%; width: 92%; height: 70%; }
+.scene .cap { top: auto; bottom: 28px; left: 50%; transform: translateX(-50%); max-width: min(860px, 92%); width: max-content;
+  border-width: 3px; font-size: clamp(19px, 2vw, 25px); padding: 14px 22px; box-shadow: 8px 8px 0 #000; }
+.scene .cap b { font-size: clamp(24px, 2.6vw, 34px); }
+.scene.on .cap { animation: capin .6s cubic-bezier(.3,1.6,.5,1) .35s both; }
+@keyframes capin { from { transform: translateX(-50%) translateY(30px) rotate(-2deg); opacity: 0; } }
+.counter { position: absolute; z-index: 5; top: 16px; right: 20px; font-family: "Bangers"; font-size: 24px; letter-spacing: .06em; }
+.bar { position: absolute; z-index: 5; left: 0; top: 0; height: 6px; background: #000; width: 0; transition: width .3s; }
+.dots-nav { position: absolute; z-index: 5; left: 50%; top: 20px; transform: translateX(-50%); display: flex; gap: 8px; }
+.dots-nav i { width: 10px; height: 10px; border: 2px solid #000; border-radius: 50%; transition: background .3s; }
+.dots-nav i.on { background: #000; }
+.intro { display: grid; place-items: center; text-align: center; background: #000; color: #fff; padding: 20px; }
+.intro .big { font-family: "Bangers"; font-size: clamp(50px, 8vw, 120px); line-height: .95; letter-spacing: .03em; }
+.intro p { font-size: clamp(20px, 2.2vw, 28px); margin: 18px auto 0; max-width: 640px; opacity: .85; }
+.intro .hint { margin-top: 40px; font-family: "Bangers"; font-size: 22px; letter-spacing: .1em; animation: nudge 1.1s ease-in-out infinite alternate; }
+.finale { display: grid; place-items: center; text-align: center; background: #fff; padding: 20px; }
+.finale h1 { font-family: "Bangers"; font-weight: 400; margin: 0; font-size: clamp(76px, 16vw, 240px); line-height: .85; letter-spacing: .03em; }
+.finale h1 span { display: inline-block; background: #000; color: #fff; padding: 0 .12em; transform: scale(0) rotate(-12deg); }
+.finale.on h1 span { animation: slam .7s cubic-bezier(.3,1.7,.5,1) .3s forwards; }
+@keyframes slam { to { transform: scale(1) rotate(-2deg); } }
+.finale p { font-size: clamp(20px, 2.2vw, 28px); max-width: 720px; margin: 26px auto 34px; opacity: 0; }
+.finale.on p { animation: fade .6s ease 1s forwards; }
+.finale .go { display: inline-block; font-family: "Bangers"; font-size: clamp(28px, 3vw, 40px); letter-spacing: .05em; text-decoration: none;
+  background: #000; color: #fff; padding: 12px 34px; box-shadow: 8px 8px 0 #999; transform: scale(0); transition: box-shadow .2s, translate .2s; }
+.finale.on .go { animation: pop .5s cubic-bezier(.3,1.8,.5,1) 1.4s forwards; }
+.finale .go:hover { translate: -4px -4px; box-shadow: 12px 12px 0 #999; }
+@keyframes pop { to { transform: scale(1); } }
+@keyframes fade { to { opacity: 1; } }
+.finale small { display: block; margin-top: 30px; font-size: 18px; opacity: 0; }
+.finale.on small { animation: fade .6s ease 1.8s forwards; }
+@media (prefers-reduced-motion: reduce) { .scene { transition: none; } .finale h1 span, .finale .go { transform: none; } .finale p, .finale small { opacity: 1; } }
 </style>
 </head>
 <body>
-<main class="book">
-
-  <!-- TITLE -->
-  <section class="panel w12 title dots">
-    <nav class="topnav" aria-label="Main"><a href="#p1">CrisisNet</a><a class="cta" href="/dashboard/">Open control room</a></nav>
-    <div>
-      <h1><span>CrisisNet</span></h1>
-      <p>When a flood or earthquake knocks out the phone network, people can't call for help. This is how one SOS still gets through, told in ten panels.</p>
-      <div class="scroll">Read on ↓</div>
-    </div>
-  </section>
-
-  <!-- 1 -->
-  <section class="panel w7" id="p1">
-    <div class="cap"><b>2:14 AM</b>The river floods the town. The mobile towers go down with the power.</div><span class="n">1</span>
+<div class="track">
+ <div class="stage">
+  <div class="frame">
+  <div class="bar"></div>
+  <div class="dots-nav" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="counter" aria-hidden="true"></div>
+  <div class="scene intro on"><div><div class="big">2:14 AM.<br />The river is rising.</div><p>This is the story of one SOS, sent from a place with no signal.</p><div class="hint">Scroll to read ↓</div></div></div>
+  <div class="scene" data-n="1">
     <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <defs>
         <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#000" stroke-width="2"/></pattern>
@@ -149,11 +182,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       <g data-fig="sit" data-x="420" data-y="166" data-s=".85" data-label="Nani"></g>
       <g class="rise"><g class="wav"><path d="M-40 250 Q -10 235 20 250 T 80 250 T 140 250 T 200 250 T 260 250 T 320 250 T 380 250 T 440 250 T 500 250 T 560 250 T 620 250 V 320 H -40 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g></g>
     </svg>
-  </section>
-
-  <!-- 2 -->
-  <section class="panel w5 dots">
-    <div class="cap"><b>No signal</b>Asha's grandmother can't walk. Asha can't call anyone.</div><span class="n">2</span>
+    <div class="cap"><b>2:14 AM</b>The river floods the town. The mobile towers go down with the power.</div>
+  </div>
+  <div class="scene" data-n="2">
     <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g data-fig="shake" data-x="110" data-y="270" data-s="1.6" data-phone="1" data-label="Asha"></g>
       <rect class="ln" x="210" y="80" width="120" height="190" rx="14" fill="#fff" stroke-width="5"/>
@@ -162,11 +193,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       <text x="270" y="205" text-anchor="middle" font-family="Bangers" font-size="26">NO SERVICE</text>
       <text x="270" y="235" text-anchor="middle" font-family="Patrick Hand" font-size="18" class="blink">Call failed</text>
     </svg>
-  </section>
-
-  <!-- 3 -->
-  <section class="panel w5">
-    <div class="cap"><b>She sends an SOS anyway</b>CrisisNet doesn't need the network. One tap packs her location, what she needs and how many people into a small signed message.</div><span class="n">3</span>
+    <div class="cap"><b>No signal</b>Asha's grandmother can't walk. Asha can't call anyone.</div>
+  </div>
+  <div class="scene" data-n="3">
     <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g data-fig="tap" data-x="90" data-y="280" data-s="1.6" data-phone="1"></g>
       <rect class="ln" x="190" y="96" width="150" height="190" rx="14" fill="#fff" stroke-width="5"/>
@@ -178,11 +207,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
         <text x="204" y="218">2 people · 26.913, 75.741</text></g>
       <rect x="204" y="232" width="122" height="38" fill="#000" class="blink"/><text x="265" y="259" text-anchor="middle" font-family="Bangers" font-size="24" fill="#fff">SEND SOS</text>
     </svg>
-  </section>
-
-  <!-- 4 -->
-  <section class="panel w7 dots">
-    <div class="cap"><b>Ravi walks past</b>He's 80 metres away. His phone picks up Asha's SOS over Bluetooth and Wi-Fi, by itself. No internet, no towers, and Ravi doesn't have to do a thing.</div><span class="n">4</span>
+    <div class="cap"><b>She sends an SOS anyway</b>CrisisNet doesn't need the network. One tap packs her location, what she needs and how many people into a small signed message.</div>
+  </div>
+  <div class="scene" data-n="4">
     <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <line class="ln" x1="0" y1="280" x2="560" y2="280"/>
       <g data-fig="hold" data-x="90" data-y="280" data-phone="1" data-label="Asha"></g>
@@ -194,11 +221,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       .walkcarry { animation: carry 7s steps(1) infinite; }
       @keyframes carry { 0%, 24% { opacity: 0; } 25%, 100% { opacity: 1; } }
     </style>
-  </section>
-
-  <!-- 5 -->
-  <section class="panel w8">
-    <div class="cap"><b>Phone to phone</b>Every phone that comes close keeps a copy and passes it on. The SOS hops from pocket to pocket, up to 10 times, for up to a day.</div><span class="n">5</span>
+    <div class="cap"><b>Ravi walks past</b>He's 80 metres away. His phone picks up Asha's SOS over Bluetooth and Wi-Fi, by itself. No internet, no towers, and Ravi doesn't have to do a thing.</div>
+  </div>
+  <div class="scene" data-n="5">
     <svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <line class="ln" x1="0" y1="280" x2="640" y2="280"/>
       <g data-fig="hold" data-x="70" data-y="280" data-phone="1" data-label="Asha"></g>
@@ -209,22 +234,18 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       <circle r="9" fill="#000" style="offset-path: path('M84 245 Q 164 150 244 245 Q 324 150 404 245 Q 484 150 564 245'); animation: hop 4s ease-in-out infinite"/>
       <style>@keyframes hop { from { offset-distance: 0%; } 90%, to { offset-distance: 100%; } }</style>
     </svg>
-  </section>
-
-  <!-- 6 -->
-  <section class="panel w4 dots">
-    <div class="cap"><b>Meera finds one bar</b>She's on higher ground. The moment her phone touches the internet, it uploads every SOS it's carrying.</div><span class="n">6</span>
+    <div class="cap"><b>Phone to phone</b>Every phone that comes close keeps a copy and passes it on. The SOS hops from pocket to pocket, up to 10 times, for up to a day.</div>
+  </div>
+  <div class="scene" data-n="6">
     <svg viewBox="0 0 320 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <path class="ln" d="M-10 300 Q 160 200 330 300" fill="#fff"/>
       <g data-fig="tap" data-x="160" data-y="252" data-s="1.2" data-phone="1" data-label="Meera"></g>
       <g class="ln" transform="translate(196 150)"><path d="M-14 0 a20 20 0 0 1 28 0"/><path d="M-26 -12 a36 36 0 0 1 52 0"/></g>
       <g fill="#000"><path class="upa" d="M240 200 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/><path class="upa d2" d="M262 190 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/><path class="upa d3" d="M218 190 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/></g>
     </svg>
-  </section>
-
-  <!-- 7 -->
-  <section class="panel w6">
-    <div class="cap"><b>The control room</b>Rescuers see every SOS on a map, ranked 0 to 100. Trapped and critical goes to the top. Reports from the same street become one site.</div><span class="n">7</span>
+    <div class="cap"><b>Meera finds one bar</b>She's on higher ground. The moment her phone touches the internet, it uploads every SOS it's carrying.</div>
+  </div>
+  <div class="scene" data-n="7">
     <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <line class="ln" x1="0" y1="280" x2="480" y2="280"/>
       <g data-fig="type" data-x="120" data-y="268" data-s="1.1"></g>
@@ -237,11 +258,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
         <text x="216" y="204" font-family="Bangers" font-size="20">41</text><text x="246" y="204">Evacuation</text>
       </g>
     </svg>
-  </section>
-
-  <!-- 8 -->
-  <section class="panel w6 dots">
-    <div class="cap"><b>Send a team</b>The dispatcher picks the nearest boat and sends it to Asha's address. One click.</div><span class="n">8</span>
+    <div class="cap"><b>The control room</b>Rescuers see every SOS on a map, ranked 0 to 100. Trapped and critical goes to the top. Reports from the same street become one site.</div>
+  </div>
+  <div class="scene" data-n="8">
     <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g data-fig="point" data-x="70" data-y="230" data-s="1.2" data-label="Dispatcher"></g>
       <g style="animation: sail 5s linear infinite">
@@ -253,11 +272,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       <g class="wav"><path d="M-40 262 Q -10 250 20 262 T 80 262 T 140 262 T 200 262 T 260 262 T 320 262 T 380 262 T 440 262 T 500 262 T 560 262 V 320 H -40 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g>
       <style>@keyframes sail { from { transform: translateX(-40px); } to { transform: translateX(260px); } }</style>
     </svg>
-  </section>
-
-  <!-- 9 -->
-  <section class="panel w12">
-    <div class="cap"><b>The reply finds its way back</b>The control room's answer is signed so nobody can fake it. It rides the same chain of phones in reverse, the next time any of them has signal.</div><span class="n">9</span>
+    <div class="cap"><b>Send a team</b>The dispatcher picks the nearest boat and sends it to Asha's address. One click.</div>
+  </div>
+  <div class="scene" data-n="9">
     <svg viewBox="0 0 960 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <line class="ln" x1="-200" y1="280" x2="1160" y2="280"/>
       <g data-fig="tap" data-x="130" data-y="280" data-phone="1" data-label="Asha"></g>
@@ -278,11 +295,9 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
         @keyframes bubble { 0%, 79% { opacity: 0; } 80%, 100% { opacity: 1; } }
       </style>
     </svg>
-  </section>
-
-  <!-- 10 -->
-  <section class="panel w12" style="min-height:clamp(340px,56vh,560px)">
-    <div class="cap"><b>2:51 AM</b>Asha knows help is on the way. Thirty-seven minutes after the flood, it arrives.</div><span class="n">10</span>
+    <div class="cap"><b>The reply finds its way back</b>The control room's answer is signed so nobody can fake it. It rides the same chain of phones in reverse, the next time any of them has signal.</div>
+  </div>
+  <div class="scene" data-n="10">
     <svg viewBox="0 0 960 320" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <path class="ln" d="M560 190 L680 120 L800 190 Z" fill="#fff"/><rect class="ln" x="585" y="190" width="190" height="140" fill="#fff"/>
       <g data-fig="jump" data-x="700" data-y="170" data-s="1.1" data-label=""></g>
@@ -295,23 +310,17 @@ svg .ln:not([fill]), .fig line, .fig path { fill: none; }
       <g class="wav"><path d="M-80 290 Q -50 278 -20 290 T 40 290 T 100 290 T 160 290 T 220 290 T 280 290 T 340 290 T 400 290 T 460 290 T 520 290 T 580 290 T 640 290 T 700 290 T 760 290 T 820 290 T 880 290 T 940 290 T 1000 290 T 1060 290 V 340 H -80 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g>
       <style>@keyframes arrive { from { transform: translateX(-420px); } 70%, to { transform: translateX(40px); } }</style>
     </svg>
-  </section>
-
-  <!-- END -->
-  <section class="panel w12 end">
-    <h2>That's CrisisNet.</h2>
-    <ol class="steps">
-      <li>You tap SOS on your phone. No signal needed.</li>
-      <li>Phones nearby pass it along over Bluetooth and Wi-Fi.</li>
-      <li>The first phone with internet uploads it. The control room ranks it and sends a team.</li>
-      <li>A signed reply travels back: help is coming.</li>
-    </ol>
-    <a class="btn solid" href="/dashboard/">Open the control room</a>
-    <a class="btn" href="https://github.com/lakshya-jaiswal07/Hackfinity" rel="noopener">Read the code</a>
-    <small>Also works by SMS with one bar of signal, keeps maps offline, and speaks Hindi and English.</small>
-  </section>
-</main>
-
+    <div class="cap"><b>2:51 AM</b>Asha knows help is on the way. Thirty-seven minutes after the flood, it arrives.</div>
+  </div>
+  <div class="scene finale"><div>
+    <h1><span>CrisisNet</span></h1>
+    <p>Phones pass an SOS hand to hand until one finds the internet. The control room ranks it, sends a team, and a signed reply finds its way back.</p>
+    <a class="go" href="/dashboard/">Open control room</a>
+    <small><a href="https://github.com/lakshya-jaiswal07/Hackfinity" rel="noopener">Read the code</a></small>
+  </div></div>
+  </div>
+ </div>
+</div>
 <script>
 // Draw every stick figure from its data-* attributes, so poses are just CSS classes.
 document.querySelectorAll("[data-fig]").forEach((g) => {
@@ -328,9 +337,27 @@ document.querySelectorAll("[data-fig]").forEach((g) => {
       <g class="leg r"><line x1="0" y1="-20" x2="11" y2="0"/></g>
     </g></g>` + (d.label ? `<text class="lbl" x="0" y="${-80 * s}" font-family="Patrick Hand" font-size="16" text-anchor="middle">${d.label}</text>` : "");
 });
-// Panels animate only while visible.
-const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("on", e.isIntersecting)), { threshold: 0.1 });
-document.querySelectorAll(".panel").forEach((p) => io.observe(p));
+
+const scenes = [...document.querySelectorAll(".scene")];
+const dots = [...document.querySelectorAll(".dots-nav i")];
+const counter = document.querySelector(".counter"), bar = document.querySelector(".bar");
+const N = 10;
+let cur = -1;
+function update() {
+  const i = Math.max(0, Math.min(scenes.length - 1, Math.round(scrollY / innerHeight)));
+  bar.style.width = (100 * scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) + "%";
+  if (i === cur) return;
+  cur = i;
+  scenes.forEach((s, j) => { s.classList.toggle("on", j === i); s.classList.toggle("past", j < i); });
+  dots.forEach((d, j) => d.classList.toggle("on", j + 1 <= i));
+  counter.textContent = i >= 1 && i <= N ? i + " / " + N : "";
+}
+addEventListener("scroll", update, { passive: true });
+addEventListener("resize", update);
+// #s=<n> opens the story at scene n (handy for sharing a frame).
+if (/^#s=\d+$/.test(location.hash)) scrollTo(0, +location.hash.slice(3) * innerHeight);
+update();
+
 </script>
 </body>
 </html>

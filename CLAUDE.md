@@ -4,7 +4,7 @@ A hackathon project. During floods and earthquakes, Android phones form an offli
 
 ## Repo layout
 - `backend/`: FastAPI + SQLAlchemy 2.0 + Pydantic v2 (Python 3.11+, plain venv + requirements.txt). See `backend/README.md`.
-- `dashboard/`: control-room web UI. Plain HTML/CSS/ES modules with no build step. Leaflet 1.9.4 comes from unpkg with SRI. FastAPI serves it at `/dashboard/`. `/` redirects to the public page `dashboard/ink/` (black-and-white stick-figure comic explaining the idea, no login), which links to the control room.
+- `dashboard/`: control-room web UI. Plain HTML/CSS/ES modules with no build step. Leaflet 1.9.4 comes from unpkg with SRI. FastAPI serves it at `/dashboard/`. `/` redirects to the public page `dashboard/story/` (black-and-white stick-figure story in one full-screen frame that advances as you scroll, no login), which links to the control room.
 - `android/`: Kotlin + Jetpack Compose app (minSdk 26, targetSdk 36). Room, WorkManager, Nearby Connections (P2P_CLUSTER), OkHttp, kotlinx-serialization, Android Keystore signing. Package `com.crisisnet.app`: `model/` (wire types), `mesh/` (MeshRules, Frames, MeshManager, MeshService), `data/` (Room, Settings, MeshRepository), `sync/` (Api, Gateway, SyncWorker), `security/`, `map/` (MapLibre offline areas, Geo), `ui/` (tabs SOS · Map · Mesh · Settings). Map tiles: OpenFreeMap dark style (no key). APK is ARM-only by default; `-Pemulator=true` adds x86_64.
 - `Dockerfile`, `render.yaml` (repo root): deployment (one container: API + dashboard; Render blueprint with Postgres).
 - `docs/API_CONTRACT.md`: **the source of truth for the wire format.** The Android app mirrors it exactly. Update it in the same change as any schema change.

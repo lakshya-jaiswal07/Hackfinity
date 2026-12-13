@@ -62,7 +62,7 @@ def create_app() -> FastAPI:
 
         @app.get("/", include_in_schema=False)
         def root() -> RedirectResponse:
-            return RedirectResponse("/dashboard/ink/")
+            return RedirectResponse("/dashboard/story/")
 
     return app
 
