@@ -12,11 +12,6 @@ fun urgencyLabel(u: Int?): String = stringResource(
     when (u) { 0 -> R.string.urgency_critical; 1 -> R.string.urgency_high; 2 -> R.string.urgency_medium; else -> R.string.urgency_update }
 )
 
-/** Icons help people who can't read the label quickly. */
-fun needIcon(need: String): String = when (need) {
-    "MEDICAL" -> "🩺"; "TRAPPED" -> "🧱"; "FOOD_WATER" -> "🍞"; "EVACUATION" -> "🚤"; "SHELTER" -> "⛺"; else -> "❓"
-}
-
 @Composable
 fun needLabel(need: String): String = stringResource(
     when (need) {
@@ -26,7 +21,7 @@ fun needLabel(need: String): String = stringResource(
 )
 
 @Composable
-fun needsText(needs: List<String>): String = needs.map { "${needIcon(it)} ${needLabel(it)}" }.joinToString(" · ")
+fun needsText(needs: List<String>): String = needs.map { needLabel(it) }.joinToString(", ")
 
 @Composable
 fun people(n: Int): String = pluralStringResource(R.plurals.people, n, n)

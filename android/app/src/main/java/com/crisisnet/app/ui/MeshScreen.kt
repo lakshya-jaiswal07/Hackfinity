@@ -1,6 +1,10 @@
 package com.crisisnet.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,8 +44,8 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
 
     LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Section(stringResource(R.string.this_phone), Modifier.padding(top = 16.dp)) {
-                Text(vm.deviceId, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Section(stringResource(R.string.this_phone), Modifier.padding(top = 14.dp)) {
+                Text(vm.deviceId, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = Palette.Fog)
                 Text(
                     if (!running) stringResource(R.string.mesh_off)
                     else if (peers.isEmpty()) stringResource(R.string.looking_nearby)
@@ -76,7 +80,7 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
                 }
             }
         }
-        item { Text(stringResource(R.string.messages_on_phone, live.size).uppercase(), fontSize = 12.sp, color = Palette.Muted, fontWeight = FontWeight.SemiBold) }
+        item { Section(stringResource(R.string.messages_on_phone, live.size)) {} }
         if (live.isEmpty()) item { Text(stringResource(R.string.nothing_yet), color = Palette.Muted) }
         items(live, key = { it.id }) { MessageRow(it, now) }
         item {
@@ -93,29 +97,34 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
 private fun MessageRow(s: StoredMessage, now: Long) {
     val ack = s.ack()
     val msg = s.message()
-    Section(
-        when {
-            ack != null -> stringResource(R.string.ack_from_cr)
-            s.isMine -> stringResource(R.string.created_here)
-            else -> stringResource(R.string.relayed_from, s.receivedFrom ?: stringResource(R.string.the_server))
-        }
-    ) {
-        if (ack != null) {
-            Text(ack.message, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.ack_meta, ack.responder, ack.ackFor.take(8), ago(ack.createdAt, now)), color = Palette.Muted, fontSize = 12.sp)
-            Text(stringResource(if (s.verified) R.string.sig_verified else R.string.unverified), color = if (s.verified) Palette.Ok else Palette.Muted, fontSize = 12.sp)
-        } else if (msg != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pill(if (msg.type == "SOS") urgencyLabel(msg.urgency).uppercase() else stringResource(R.string.status_pill), Palette.urgency(msg.urgency), filled = true)
-                Text(stringResource(if (s.delivered) R.string.delivered_short else R.string.not_delivered), color = if (s.delivered) Palette.Ok else Palette.High, fontSize = 13.sp)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (msg.type == "SOS") Text("${needsText(msg.needs)} · ${people(msg.peopleCount)}", fontWeight = FontWeight.SemiBold)
-                msg.note?.let { Text("“$it”") }
-                if (msg.sealed != null) Text(stringResource(R.string.sealed_info), color = Palette.Muted, fontSize = 12.sp)
+    val edge = when { ack != null -> Palette.Ok; msg != null -> Palette.urgency(msg.urgency); else -> Palette.Rule }
+    val type = androidx.compose.material3.MaterialTheme.typography
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        androidx.compose.foundation.layout.Box(Modifier.width(4.dp).fillMaxHeight().background(edge))
+        Column(Modifier.padding(start = 12.dp, top = 2.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                when {
+                    ack != null -> stringResource(R.string.ack_from_cr)
+                    s.isMine -> stringResource(R.string.created_here)
+                    else -> stringResource(R.string.relayed_from, s.receivedFrom ?: stringResource(R.string.the_server))
+                },
+                style = type.labelMedium, color = Palette.Muted,
+            )
+            if (ack != null) {
+                Text(ack.message, style = type.titleSmall, color = Palette.Fog)
+                Text(stringResource(R.string.ack_meta, ack.responder, ack.ackFor.take(8), ago(ack.createdAt, now)), style = type.bodySmall, color = Palette.Muted)
+                Text(stringResource(if (s.verified) R.string.sig_verified else R.string.unverified), style = type.bodySmall, color = if (s.verified) Palette.Ok else Palette.Muted)
+            } else if (msg != null) {
                 Text(
-                    stringResource(R.string.from_meta, msg.originDeviceId, msg.hopCount, ago(msg.createdAt, now)),
-                    color = Palette.Muted, fontSize = 12.sp,
+                    if (msg.type == "SOS") "${urgencyLabel(msg.urgency)}: ${needsText(msg.needs)}, ${people(msg.peopleCount)}" else stringResource(R.string.status_pill),
+                    style = type.titleSmall, color = Palette.Fog,
+                )
+                msg.note?.let { Text("\u201C$it\u201D", style = type.bodyMedium, color = Palette.Fog) }
+                if (msg.sealed != null) Text(stringResource(R.string.sealed_info), style = type.bodySmall, color = Palette.Muted)
+                Text(stringResource(R.string.from_meta, msg.originDeviceId, msg.hopCount, ago(msg.createdAt, now)), style = type.bodySmall, color = Palette.Muted)
+                Text(
+                    stringResource(if (s.delivered) R.string.delivered_short else R.string.not_delivered),
+                    style = type.labelMedium, color = if (s.delivered) Palette.Ok else Palette.High,
                 )
             }
         }

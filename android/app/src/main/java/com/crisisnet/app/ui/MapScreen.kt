@@ -288,14 +288,14 @@ private fun PinCard(pin: MapPin, fix: Fix?, now: Long, helpComing: Boolean, onCl
     Card(colors = CardDefaults.cardColors(containerColor = Palette.Card)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(urgencyLabel(m.urgency).uppercase(), Palette.urgency(m.urgency), filled = true)
+                Pill(urgencyLabel(m.urgency), Palette.urgency(m.urgency), filled = true)
                 Text(
                     if (pin.stored.isMine) stringResource(R.string.map_your_sos) else stringResource(R.string.map_sos_from, m.originDeviceId),
                     Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1,
                 )
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, stringResource(R.string.cancel)) }
             }
-            Text("${needsText(m.needs)} · ${people(m.peopleCount)}", fontWeight = FontWeight.SemiBold)
+            Text("${needsText(m.needs)}, ${people(m.peopleCount)}", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
             m.note?.let { Text("“$it”") }
             if (fix != null) {
                 val d = Geo.distanceMeters(fix.lat, fix.lng, m.lat, m.lng)
@@ -339,7 +339,7 @@ private fun OfflineCard(vm: MainViewModel, onSave: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.offline_title).uppercase(), fontSize = 12.sp, color = Palette.Muted, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.offline_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = Palette.Fog)
                 Spacer(Modifier.weight(1f))
                 if (areas.isNotEmpty()) {
                     TextButton(onClick = { expanded = !expanded }) {

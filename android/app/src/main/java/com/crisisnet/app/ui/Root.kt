@@ -20,6 +20,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,9 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.crisisnet.app.R
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -93,13 +96,22 @@ private fun MainScaffold(vm: MainViewModel) {
     LaunchedEffect(Unit) { vm.events.collect { snackbar.showSnackbar(it) } }
 
     Scaffold(
+        containerColor = Palette.Storm,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Warning, null) }, label = { Text(stringResource(R.string.nav_sos)) })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Place, null) }, label = { Text(stringResource(R.string.nav_map)) })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Share, null) }, label = { Text(stringResource(R.string.nav_mesh)) })
-                NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.nav_settings)) })
+            Column {
+                HorizontalDivider(color = Palette.Rule)
+                NavigationBar(containerColor = Palette.Storm, tonalElevation = 0.dp) {
+                    val colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Palette.Manila, selectedTextColor = Palette.Manila,
+                        unselectedIconColor = Palette.Muted, unselectedTextColor = Palette.Muted,
+                        indicatorColor = Palette.StormRaised,
+                    )
+                    NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Warning, null) }, label = { Text(stringResource(R.string.nav_sos)) }, colors = colors)
+                    NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.Place, null) }, label = { Text(stringResource(R.string.nav_map)) }, colors = colors)
+                    NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Share, null) }, label = { Text(stringResource(R.string.nav_mesh)) }, colors = colors)
+                    NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Filled.Settings, null) }, label = { Text(stringResource(R.string.nav_settings)) }, colors = colors)
+                }
             }
         },
     ) { padding ->
@@ -115,16 +127,20 @@ private fun MainScaffold(vm: MainViewModel) {
 
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit, onOpenSettings: () -> Unit) {
-    Scaffold { padding ->
+    Scaffold(containerColor = Palette.Storm) { padding ->
         Column(
-            Modifier.padding(padding).padding(24.dp).fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.padding(padding).padding(horizontal = 24.dp, vertical = 32.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("CrisisNet", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Palette.Critical)
-            Text(stringResource(R.string.perm_tagline), fontSize = 18.sp)
-            Text(stringResource(R.string.perm_body))
-            Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.perm_allow)) }
-            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.perm_open_settings)) }
+            Text("CrisisNet", style = MaterialTheme.typography.displaySmall, color = Palette.Manila)
+            Text(stringResource(R.string.perm_tagline), style = MaterialTheme.typography.titleLarge, color = Palette.Fog)
+            Text(stringResource(R.string.perm_body), style = MaterialTheme.typography.bodyLarge, color = Palette.Muted)
+            Button(
+                onClick = onGrant, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(56.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Manila, contentColor = Palette.Ink),
+            ) { Text(stringResource(R.string.perm_allow), style = MaterialTheme.typography.labelLarge) }
+            TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.perm_open_settings), color = Palette.Fog) }
         }
     }
 }

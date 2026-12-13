@@ -33,20 +33,20 @@
     <string name="ago_d">%d d ago</string>
 
     <!-- status pills -->
-    <string name="pill_nearby">● %d phone(s) nearby</string>
-    <string name="pill_looking">○ Looking for nearby phones</string>
+    <string name="pill_nearby">%d phone(s) nearby</string>
+    <string name="pill_looking">No phones nearby yet</string>
     <string name="pill_relay_only">Relay-only mode</string>
-    <string name="pill_gateway">● Internet: gateway</string>
+    <string name="pill_gateway">Internet: uploading</string>
     <string name="pill_no_internet">No internet</string>
 
     <!-- SOS screen -->
-    <string name="your_sos">Your SOS · %s</string>
-    <string name="delivered_cr">✓ Delivered to the rescue control room</string>
+    <string name="your_sos">Your SOS, sent %s</string>
+    <string name="delivered_cr">Delivered to the rescue control room</string>
     <string name="passing_to">Passing it to %d nearby phone(s)…</string>
     <string name="waiting_phone">Waiting for a nearby phone or internet. Keep the app open.</string>
     <string name="help_coming">Help is coming</string>
-    <string name="ack_by">— %1$s · %2$s</string>
-    <string name="signed_cr">✓ Signed by the control room</string>
+    <string name="ack_by">%1$s, %2$s</string>
+    <string name="signed_cr">Signed by the control room</string>
     <string name="not_verified">Not yet verified (control-room key not downloaded)</string>
     <string name="told_safe">You told rescuers you are safe.</string>
     <string name="im_safe">I\'m safe now</string>
@@ -61,7 +61,7 @@
     <string name="people_with_you">People with you</string>
     <string name="short_note">Short note (optional)</string>
     <string name="refresh_location">Refresh location</string>
-    <string name="send_sos_button">SEND SOS</string>
+    <string name="send_sos_button">Send SOS</string>
     <string name="pick_need">Pick at least one need.</string>
 
     <!-- Mesh screen -->
