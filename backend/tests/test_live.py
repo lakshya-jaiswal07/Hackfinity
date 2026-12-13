@@ -93,6 +93,8 @@ def test_hub_overflow_sends_resync():
 
 def test_dashboard_served(client):
     r = client.get("/", follow_redirects=False)
-    assert r.status_code in (302, 307) and r.headers["location"] == "/dashboard/"
+    assert r.status_code in (302, 307) and r.headers["location"] == "/dashboard/ink/"
     page = client.get("/dashboard/")
     assert page.status_code == 200 and "CrisisNet" in page.text
+    welcome = client.get("/dashboard/ink/")
+    assert welcome.status_code == 200 and 'href="/dashboard/"' in welcome.text

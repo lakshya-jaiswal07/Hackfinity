@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CrisisNet: how an SOS gets out when the network is down</title>
+<meta name="theme-color" content="#000000" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap" />
+<style>
+:root { --ink: #000; --paper: #fff; --gut: 6px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ink); color: var(--ink); }
+body { font-family: "Patrick Hand", "Comic Sans MS", cursive; font-size: 20px; line-height: 1.3; }
+a { color: inherit; }
+
+/* the whole page is one comic page: panels edge to edge, black gutters */
+.book { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gut); padding: var(--gut); }
+.panel { position: relative; background: var(--paper); min-height: clamp(300px, 46vh, 480px); overflow: hidden; }
+.w12 { grid-column: span 12; } .w8 { grid-column: span 8; } .w7 { grid-column: span 7; }
+.w6 { grid-column: span 6; } .w5 { grid-column: span 5; } .w4 { grid-column: span 4; }
+.panel > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dots { background-image: radial-gradient(circle, rgba(0,0,0,.13) 1.2px, transparent 1.6px); background-size: 8px 8px; }
+
+.cap {
+  position: absolute; z-index: 2; top: 0; left: 0; max-width: min(78%, 520px); background: var(--paper);
+  border: 0 solid var(--ink); border-width: 0 3px 3px 0; padding: 10px 14px; font-size: 21px;
+}
+.cap b { font-family: "Bangers"; font-weight: 400; letter-spacing: .05em; font-size: 24px; display: block; }
+.cap.bottom { top: auto; bottom: 0; left: auto; right: 0; border-width: 3px 0 0 3px; }
+.n { position: absolute; z-index: 2; right: 10px; top: 8px; font-family: "Bangers"; font-size: 22px; }
+
+/* title panel */
+.title { display: grid; place-items: center; text-align: center; padding: 70px 24px 60px; min-height: calc(100vh - 2 * var(--gut)); min-height: calc(100dvh - 2 * var(--gut)); }
+.title h1 { font-family: "Bangers"; font-weight: 400; font-size: clamp(70px, 13vw, 190px); line-height: .85; margin: 0; letter-spacing: .03em; }
+.title h1 span { display: inline-block; background: var(--ink); color: var(--paper); padding: 0 .12em; transform: rotate(-2deg); }
+.title p { font-size: clamp(22px, 2.4vw, 30px); max-width: 760px; margin: 22px auto 0; }
+.title .scroll { margin-top: 34px; font-family: "Bangers"; font-size: 22px; letter-spacing: .08em; animation: nudge 1.2s ease-in-out infinite alternate; }
+@keyframes nudge { to { transform: translateY(8px); } }
+.topnav { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 14px 18px; font-family: "Bangers"; font-size: 22px; letter-spacing: .05em; border-bottom: 3px solid var(--ink); }
+.topnav a { text-decoration: none; }
+.topnav a.cta { background: var(--ink); color: var(--paper); padding: 2px 12px; }
+
+/* end panel */
+.end { background: var(--ink); color: var(--paper); padding: 60px 6vw; min-height: auto; outline: 3px solid var(--paper); outline-offset: -14px; }
+.end h2 { font-family: "Bangers"; font-weight: 400; font-size: clamp(48px, 7vw, 100px); margin: 0 0 24px; letter-spacing: .03em; line-height: .9; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; list-style: none; padding: 0; margin: 0 0 40px; counter-reset: s; }
+.steps li { border-top: 3px solid var(--paper); padding-top: 12px; font-size: 21px; counter-increment: s; }
+.steps li::before { content: counter(s); display: block; font-family: "Bangers"; font-size: 46px; line-height: 1; }
+.btn { display: inline-block; font-family: "Bangers"; font-size: 28px; letter-spacing: .05em; text-decoration: none; padding: 8px 22px; border: 3px solid var(--paper); margin: 0 12px 12px 0; transition: transform .2s; }
+.btn.solid { background: var(--paper); color: var(--ink); }
+.btn:hover { transform: translate(-3px, -3px); box-shadow: 6px 6px 0 var(--paper); }
+.end small { display: block; margin-top: 24px; opacity: .75; font-size: 18px; }
+
+/* ---------- stick figures ---------- */
+svg { overflow: visible; }
+svg .ln, .fig line, .fig path { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+svg .ln:not([fill]), .fig line, .fig path { fill: none; }
+.fig circle.head { fill: var(--paper); stroke: var(--ink); stroke-width: 4; }
+.fig .phone { fill: var(--ink); }
+.fig .arm { transform-origin: 0 -46px; }
+.fig .leg { transform-origin: 0 -20px; }
+.fig .lbl { font-family: "Patrick Hand"; font-size: 15px; fill: var(--ink); text-anchor: middle; }
+/* poses */
+.walk .leg.l, .walk .arm.r { animation: swing .55s ease-in-out infinite alternate; }
+.walk .leg.r, .walk .arm.l { animation: swing .55s ease-in-out infinite alternate-reverse; }
+@keyframes swing { from { transform: rotate(24deg); } to { transform: rotate(-24deg); } }
+.walk { animation: step .275s ease-in-out infinite alternate; }
+@keyframes step { to { transform: translateY(-3px); } }
+.hold .arm.r { transform: rotate(-75deg); }
+.tap .arm.r { animation: tap .45s ease-in-out infinite alternate; }
+@keyframes tap { from { transform: rotate(-80deg); } to { transform: rotate(-62deg); } }
+.shake .arm.r { animation: shk .12s linear infinite alternate; }
+@keyframes shk { from { transform: rotate(-95deg); } to { transform: rotate(-80deg); } }
+.shake .head { animation: look 2s ease-in-out infinite; transform-origin: 0 -62px; }
+@keyframes look { 0%,40% { transform: none; } 50%,90% { transform: translateX(-3px); } }
+.wave .arm.r { animation: wv .35s ease-in-out infinite alternate; }
+@keyframes wv { from { transform: rotate(-160deg); } to { transform: rotate(-120deg); } }
+.jump { animation: jmp .45s cubic-bezier(.3,0,.7,1) infinite alternate; }
+.jump .arm.r { transform: rotate(-150deg); } .jump .arm.l { transform: rotate(150deg); }
+@keyframes jmp { to { transform: translateY(-18px); } }
+.type .arm.r, .type .arm.l { animation: typ .18s linear infinite alternate; }
+@keyframes typ { from { transform: rotate(-62deg); } to { transform: rotate(-54deg); } }
+.type .arm.l { animation-delay: .09s; }
+.sit .leg.l, .sit .leg.r { transform: rotate(-80deg); }
+.sit .leg.r { transform: rotate(-70deg); }
+.point .arm.r { transform: rotate(-100deg); }
+.slump .arm.r, .slump .arm.l { transform: rotate(0); }
+.slump .head { transform: translate(2px, 3px); }
+.row .arm.r { animation: row .7s ease-in-out infinite alternate; }
+@keyframes row { from { transform: rotate(-40deg); } to { transform: rotate(-100deg); } }
+
+/* scene animation */
+.pulse { animation: pulse 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.pulse.d2 { animation-delay: .53s; } .pulse.d3 { animation-delay: 1.06s; }
+@keyframes pulse { from { transform: scale(.3); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+.rise { animation: rise 6s ease-in-out infinite alternate; }
+@keyframes rise { from { transform: translateY(26px); } to { transform: translateY(0); } }
+.wav { animation: wav 2.4s linear infinite; }
+@keyframes wav { to { transform: translateX(-60px); } }
+.rain { animation: rain .45s linear infinite; }
+@keyframes rain { to { transform: translate(-16px, 40px); } }
+.blink { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.upa { animation: upa 1.4s ease-in infinite; }
+.upa.d2 { animation-delay: .47s; } .upa.d3 { animation-delay: .94s; }
+@keyframes upa { from { transform: translateY(30px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-60px); opacity: 0; } }
+.dash { stroke-dasharray: 8 8; animation: dash .8s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -16; } }
+
+/* panels only animate while on screen */
+.panel:not(.on) * { animation-play-state: paused !important; }
+
+@media (max-width: 860px) {
+  .book > .panel { grid-column: span 12; min-height: 62vw; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  .cap { font-size: 18px; max-width: 92%; } .cap b { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="book">
+
+  <!-- TITLE -->
+  <section class="panel w12 title dots">
+    <nav class="topnav" aria-label="Main"><a href="#p1">CrisisNet</a><a class="cta" href="/dashboard/">Open control room</a></nav>
+    <div>
+      <h1><span>CrisisNet</span></h1>
+      <p>When a flood or earthquake knocks out the phone network, people can't call for help. This is how one SOS still gets through, told in ten panels.</p>
+      <div class="scroll">Read on ↓</div>
+    </div>
+  </section>
+
+  <!-- 1 -->
+  <section class="panel w7" id="p1">
+    <div class="cap"><b>2:14 AM</b>The river floods the town. The mobile towers go down with the power.</div><span class="n">1</span>
+    <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <defs>
+        <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#000" stroke-width="2"/></pattern>
+      </defs>
+      <g class="rain" stroke="#000" stroke-width="2" opacity=".5"><path d="M30 -30 l-8 20 M110 10 l-8 20 M190 -20 l-8 20 M270 20 l-8 20 M350 -10 l-8 20 M430 30 l-8 20 M510 0 l-8 20 M70 70 l-8 20 M150 100 l-8 20 M230 60 l-8 20 M310 110 l-8 20 M390 80 l-8 20 M470 120 l-8 20 M550 70 l-8 20 M40 160 l-8 20 M200 170 l-8 20 M360 150 l-8 20 M520 180 l-8 20"/></g>
+      <!-- fallen tower -->
+      <g class="ln" transform="rotate(-38 120 260)"><path d="M100 260 L120 120 L140 260 M106 220 L134 220 M111 180 L129 180 M106 220 L129 180 M134 220 L111 180"/></g>
+      <!-- house -->
+      <path class="ln" d="M300 180 L390 120 L480 180 Z" fill="#fff"/><rect class="ln" x="320" y="180" width="140" height="120" fill="#fff"/>
+      <g id="f-asha1" data-fig="shake" data-x="380" data-y="160" data-phone="1"></g>
+      <g data-fig="sit" data-x="420" data-y="166" data-s=".85" data-label="Nani"></g>
+      <g class="rise"><g class="wav"><path d="M-40 250 Q -10 235 20 250 T 80 250 T 140 250 T 200 250 T 260 250 T 320 250 T 380 250 T 440 250 T 500 250 T 560 250 T 620 250 V 320 H -40 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g></g>
+    </svg>
+  </section>
+
+  <!-- 2 -->
+  <section class="panel w5 dots">
+    <div class="cap"><b>No signal</b>Asha's grandmother can't walk. Asha can't call anyone.</div><span class="n">2</span>
+    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g data-fig="shake" data-x="110" data-y="270" data-s="1.6" data-phone="1" data-label="Asha"></g>
+      <rect class="ln" x="210" y="80" width="120" height="190" rx="14" fill="#fff" stroke-width="5"/>
+      <g fill="#000"><rect x="238" y="150" width="12" height="16"/><rect x="256" y="138" width="12" height="28"/><rect x="274" y="126" width="12" height="40" opacity=".2"/><rect x="292" y="112" width="12" height="54" opacity=".2"/></g>
+      <path class="ln" d="M236 112 L304 172 M304 112 L236 172" stroke-width="6"/>
+      <text x="270" y="205" text-anchor="middle" font-family="Bangers" font-size="26">NO SERVICE</text>
+      <text x="270" y="235" text-anchor="middle" font-family="Patrick Hand" font-size="18" class="blink">Call failed</text>
+    </svg>
+  </section>
+
+  <!-- 3 -->
+  <section class="panel w5">
+    <div class="cap"><b>She sends an SOS anyway</b>CrisisNet doesn't need the network. One tap packs her location, what she needs and how many people into a small signed message.</div><span class="n">3</span>
+    <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g data-fig="tap" data-x="90" data-y="280" data-s="1.6" data-phone="1"></g>
+      <rect class="ln" x="190" y="96" width="150" height="190" rx="14" fill="#fff" stroke-width="5"/>
+      <text x="265" y="128" text-anchor="middle" font-family="Bangers" font-size="22">SEND AN SOS</text>
+      <g font-family="Patrick Hand" font-size="15"><rect class="ln" x="204" y="140" width="58" height="24" fill="#000"/><text x="233" y="157" text-anchor="middle" fill="#fff">Critical</text>
+        <rect class="ln" x="268" y="140" width="58" height="24" fill="#fff"/><text x="297" y="157" text-anchor="middle">High</text>
+        <rect class="ln" x="204" y="172" width="58" height="24" fill="#000"/><text x="233" y="189" text-anchor="middle" fill="#fff">Medical</text>
+        <rect class="ln" x="268" y="172" width="58" height="24" fill="#000"/><text x="297" y="189" text-anchor="middle" fill="#fff">Trapped</text>
+        <text x="204" y="218">2 people · 26.913, 75.741</text></g>
+      <rect x="204" y="232" width="122" height="38" fill="#000" class="blink"/><text x="265" y="259" text-anchor="middle" font-family="Bangers" font-size="24" fill="#fff">SEND SOS</text>
+    </svg>
+  </section>
+
+  <!-- 4 -->
+  <section class="panel w7 dots">
+    <div class="cap"><b>Ravi walks past</b>He's 80 metres away. His phone picks up Asha's SOS over Bluetooth and Wi-Fi, by itself. No internet, no towers, and Ravi doesn't have to do a thing.</div><span class="n">4</span>
+    <svg viewBox="0 0 560 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <line class="ln" x1="0" y1="280" x2="560" y2="280"/>
+      <g data-fig="hold" data-x="90" data-y="280" data-phone="1" data-label="Asha"></g>
+      <circle class="ln pulse" cx="104" cy="245" r="14"/><circle class="ln pulse d2" cx="104" cy="245" r="14"/><circle class="ln pulse d3" cx="104" cy="245" r="14"/>
+      <g style="animation: walkby 7s linear infinite"><g data-fig="walk" data-x="0" data-y="280" data-phone="1" data-carry="walkcarry" data-label="Ravi"></g></g>
+    </svg>
+    <style>
+      @keyframes walkby { from { transform: translateX(-60px); } to { transform: translateX(620px); } }
+      .walkcarry { animation: carry 7s steps(1) infinite; }
+      @keyframes carry { 0%, 24% { opacity: 0; } 25%, 100% { opacity: 1; } }
+    </style>
+  </section>
+
+  <!-- 5 -->
+  <section class="panel w8">
+    <div class="cap"><b>Phone to phone</b>Every phone that comes close keeps a copy and passes it on. The SOS hops from pocket to pocket, up to 10 times, for up to a day.</div><span class="n">5</span>
+    <svg viewBox="0 0 640 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <line class="ln" x1="0" y1="280" x2="640" y2="280"/>
+      <g data-fig="hold" data-x="70" data-y="280" data-phone="1" data-label="Asha"></g>
+      <g data-fig="hold" data-x="230" data-y="280" data-phone="1" data-label="Ravi"></g>
+      <g data-fig="hold" data-x="390" data-y="280" data-phone="1" data-label="a stranger"></g>
+      <g data-fig="hold" data-x="550" data-y="280" data-phone="1" data-label="Meera"></g>
+      <path class="ln dash" d="M84 245 Q 164 150 244 245 Q 324 150 404 245 Q 484 150 564 245" stroke-width="3"/>
+      <circle r="9" fill="#000" style="offset-path: path('M84 245 Q 164 150 244 245 Q 324 150 404 245 Q 484 150 564 245'); animation: hop 4s ease-in-out infinite"/>
+      <style>@keyframes hop { from { offset-distance: 0%; } 90%, to { offset-distance: 100%; } }</style>
+    </svg>
+  </section>
+
+  <!-- 6 -->
+  <section class="panel w4 dots">
+    <div class="cap"><b>Meera finds one bar</b>She's on higher ground. The moment her phone touches the internet, it uploads every SOS it's carrying.</div><span class="n">6</span>
+    <svg viewBox="0 0 320 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <path class="ln" d="M-10 300 Q 160 200 330 300" fill="#fff"/>
+      <g data-fig="tap" data-x="160" data-y="252" data-s="1.2" data-phone="1" data-label="Meera"></g>
+      <g class="ln" transform="translate(196 150)"><path d="M-14 0 a20 20 0 0 1 28 0"/><path d="M-26 -12 a36 36 0 0 1 52 0"/></g>
+      <g fill="#000"><path class="upa" d="M240 200 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/><path class="upa d2" d="M262 190 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/><path class="upa d3" d="M218 190 l10 -14 l10 14 h-6 v14 h-8 v-14 Z"/></g>
+    </svg>
+  </section>
+
+  <!-- 7 -->
+  <section class="panel w6">
+    <div class="cap"><b>The control room</b>Rescuers see every SOS on a map, ranked 0 to 100. Trapped and critical goes to the top. Reports from the same street become one site.</div><span class="n">7</span>
+    <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <line class="ln" x1="0" y1="280" x2="480" y2="280"/>
+      <g data-fig="type" data-x="120" data-y="268" data-s="1.1"></g>
+      <path class="ln" d="M84 268 v-26 h40 v26" /><rect class="ln" x="150" y="222" width="250" height="10" fill="#000"/><path class="ln" d="M170 232 V280 M380 232 V280"/>
+      <rect class="ln" x="200" y="96" width="210" height="118" fill="#fff" stroke-width="5"/><path class="ln" d="M300 214 v8"/>
+      <g font-family="Patrick Hand" font-size="17">
+        <rect x="208" y="104" width="194" height="30" fill="#000" class="blink"/><text x="216" y="125" fill="#fff" font-family="Bangers" font-size="22">84</text><text x="246" y="125" fill="#fff">Critical, trapped, 2</text>
+        <text x="216" y="156" font-family="Bangers" font-size="20">72</text><text x="246" y="156">Medical, shelter</text>
+        <text x="216" y="180" font-family="Bangers" font-size="20">58</text><text x="246" y="180">Food and water</text>
+        <text x="216" y="204" font-family="Bangers" font-size="20">41</text><text x="246" y="204">Evacuation</text>
+      </g>
+    </svg>
+  </section>
+
+  <!-- 8 -->
+  <section class="panel w6 dots">
+    <div class="cap"><b>Send a team</b>The dispatcher picks the nearest boat and sends it to Asha's address. One click.</div><span class="n">8</span>
+    <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g data-fig="point" data-x="70" data-y="230" data-s="1.2" data-label="Dispatcher"></g>
+      <g style="animation: sail 5s linear infinite">
+        <g data-fig="row" data-x="200" data-y="236" data-s=".9"></g><g data-fig="hold" data-x="246" data-y="236" data-s=".9"></g>
+        <path class="ln" d="M170 236 H290 L276 262 H184 Z" fill="#fff"/>
+        <text x="230" y="256" text-anchor="middle" font-family="Bangers" font-size="15">BOAT ALPHA</text>
+        <path class="ln" d="M130 244 h28 M120 254 h34" stroke-width="3"/>
+      </g>
+      <g class="wav"><path d="M-40 262 Q -10 250 20 262 T 80 262 T 140 262 T 200 262 T 260 262 T 320 262 T 380 262 T 440 262 T 500 262 T 560 262 V 320 H -40 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g>
+      <style>@keyframes sail { from { transform: translateX(-40px); } to { transform: translateX(260px); } }</style>
+    </svg>
+  </section>
+
+  <!-- 9 -->
+  <section class="panel w12">
+    <div class="cap"><b>The reply finds its way back</b>The control room's answer is signed so nobody can fake it. It rides the same chain of phones in reverse, the next time any of them has signal.</div><span class="n">9</span>
+    <svg viewBox="0 0 960 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <line class="ln" x1="-200" y1="280" x2="1160" y2="280"/>
+      <g data-fig="tap" data-x="130" data-y="280" data-phone="1" data-label="Asha"></g>
+      <g data-fig="hold" data-x="330" data-y="280" data-phone="1" data-label="Ravi"></g>
+      <g data-fig="hold" data-x="530" data-y="280" data-phone="1" data-label="a stranger"></g>
+      <g data-fig="hold" data-x="730" data-y="280" data-phone="1" data-label="Meera"></g>
+      <rect class="ln" x="840" y="196" width="80" height="54" fill="#fff"/><path class="ln" d="M854 214 h52 M854 228 h36"/><text x="880" y="270" text-anchor="middle" font-family="Patrick Hand" font-size="15">Control room</text>
+      <path class="ln dash" d="M840 222 Q 790 160 744 245 Q 644 150 544 245 Q 444 150 344 245 Q 244 150 144 245" stroke-width="3"/>
+      <g style="offset-path: path('M840 222 Q 790 160 744 245 Q 644 150 544 245 Q 444 150 344 245 Q 244 150 144 245'); animation: back 5s ease-in-out infinite; offset-rotate: 0deg">
+        <rect x="-12" y="-9" width="24" height="18" fill="#fff" stroke="#000" stroke-width="3"/><path d="M-12 -9 L0 2 L12 -9" fill="none" stroke="#000" stroke-width="3"/>
+      </g>
+      <g style="animation: bubble 5s steps(1) infinite">
+        <path class="ln" d="M60 120 h170 v56 h-120 l-20 18 v-18 h-30 Z" fill="#fff"/>
+        <text x="145" y="155" text-anchor="middle" font-family="Bangers" font-size="26">HELP IS COMING</text>
+      </g>
+      <style>
+        @keyframes back { from { offset-distance: 0%; } 80%, to { offset-distance: 100%; } }
+        @keyframes bubble { 0%, 79% { opacity: 0; } 80%, 100% { opacity: 1; } }
+      </style>
+    </svg>
+  </section>
+
+  <!-- 10 -->
+  <section class="panel w12" style="min-height:clamp(340px,56vh,560px)">
+    <div class="cap"><b>2:51 AM</b>Asha knows help is on the way. Thirty-seven minutes after the flood, it arrives.</div><span class="n">10</span>
+    <svg viewBox="0 0 960 320" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <path class="ln" d="M560 190 L680 120 L800 190 Z" fill="#fff"/><rect class="ln" x="585" y="190" width="190" height="140" fill="#fff"/>
+      <g data-fig="jump" data-x="700" data-y="170" data-s="1.1" data-label=""></g>
+      <g data-fig="wave" data-x="750" data-y="176" data-s=".9"></g>
+      <g style="animation: arrive 6s cubic-bezier(.2,.7,.3,1) infinite">
+        <g data-fig="row" data-x="370" data-y="262"></g><g data-fig="wave" data-x="430" data-y="262"></g>
+        <path class="ln" d="M320 262 H500 L480 296 H340 Z" fill="#fff"/>
+        <text x="410" y="288" text-anchor="middle" font-family="Bangers" font-size="20">BOAT ALPHA</text>
+      </g>
+      <g class="wav"><path d="M-80 290 Q -50 278 -20 290 T 40 290 T 100 290 T 160 290 T 220 290 T 280 290 T 340 290 T 400 290 T 460 290 T 520 290 T 580 290 T 640 290 T 700 290 T 760 290 T 820 290 T 880 290 T 940 290 T 1000 290 T 1060 290 V 340 H -80 Z" fill="url(#hatch)" stroke="#000" stroke-width="4"/></g>
+      <style>@keyframes arrive { from { transform: translateX(-420px); } 70%, to { transform: translateX(40px); } }</style>
+    </svg>
+  </section>
+
+  <!-- END -->
+  <section class="panel w12 end">
+    <h2>That's CrisisNet.</h2>
+    <ol class="steps">
+      <li>You tap SOS on your phone. No signal needed.</li>
+      <li>Phones nearby pass it along over Bluetooth and Wi-Fi.</li>
+      <li>The first phone with internet uploads it. The control room ranks it and sends a team.</li>
+      <li>A signed reply travels back: help is coming.</li>
+    </ol>
+    <a class="btn solid" href="/dashboard/">Open the control room</a>
+    <a class="btn" href="https://github.com/lakshya-jaiswal07/Hackfinity" rel="noopener">Read the code</a>
+    <small>Also works by SMS with one bar of signal, keeps maps offline, and speaks Hindi and English.</small>
+  </section>
+</main>
+
+<script>
+// Draw every stick figure from its data-* attributes, so poses are just CSS classes.
+document.querySelectorAll("[data-fig]").forEach((g) => {
+  const d = g.dataset, s = +(d.s || 1);
+  const phone = d.phone ? `<rect class="phone" x="10" y="-36" width="9" height="15" rx="2"/>` : "";
+  const carry = d.carry ? `<circle class="${d.carry}" cx="14" cy="-46" r="5" fill="#000"/>` : "";
+  g.setAttribute("transform", `translate(${d.x} ${d.y})`);
+  g.innerHTML = `<g transform="scale(${s})"><g class="fig ${d.fig}">
+      <circle class="head" cx="0" cy="-62" r="10"/>
+      <line x1="0" y1="-52" x2="0" y2="-20"/>
+      <g class="arm l"><line x1="0" y1="-46" x2="-12" y2="-24"/></g>
+      <g class="arm r"><line x1="0" y1="-46" x2="12" y2="-24"/>${phone}${carry}</g>
+      <g class="leg l"><line x1="0" y1="-20" x2="-11" y2="0"/></g>
+      <g class="leg r"><line x1="0" y1="-20" x2="11" y2="0"/></g>
+    </g></g>` + (d.label ? `<text class="lbl" x="0" y="${-80 * s}" font-family="Patrick Hand" font-size="16" text-anchor="middle">${d.label}</text>` : "");
+});
+// Panels animate only while visible.
+const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("on", e.isIntersecting)), { threshold: 0.1 });
+document.querySelectorAll(".panel").forEach((p) => io.observe(p));
+</script>
+</body>
+</html>
