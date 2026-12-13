@@ -2,6 +2,8 @@
 
 **SOS that works when the mobile network is down.**
 
+▶ **Demo video (4 min):** [youtu.be/sTiTT9Lsn5g](https://youtu.be/sTiTT9Lsn5g): the control-room website and the Android app, end to end.
+
 During a flood or an earthquake the cell towers fail first. CrisisNet turns ordinary Android phones into an offline mesh:
 
 1. Asha has no signal. She taps **SEND SOS**: urgency, needs, number of people, GPS.
@@ -35,7 +37,7 @@ During a flood or an earthquake the cell towers fail first. CrisisNet turns ordi
 - **Delivery receipts**: once the server has a message, the phones that hear about it mark it "Delivered" and stop uploading it, and the news spreads back through the mesh.
 - **"Help is coming"**: an ACK meant for this phone shows as a big green card and a notification. "I'm safe now" sends a STATUS update back.
 - **Signing**: each SOS is signed with a key kept in the Android Keystore. ACKs signed with a different key than the control room's are dropped, so a fake "help is coming" can't spread.
-- **Mesh screen**: who is nearby, what this phone carries, the gateway state, a live activity log, and **Sync now**. **Settings**: server URL, mesh on/off, **relay-only mode** (makes a phone act offline, for demos).
+- **Mesh screen**: who is nearby, what this phone carries, the gateway state, a live activity log, and **Sync now**. **Settings**: server URL, mesh on/off, **relay-only mode** (makes a phone act offline, for demos), and a **demo chain position** (see below).
 
 - **Encrypted location**: once the phone has been online once, its SOS location and note are encrypted for the control room. Phones relaying it see 🔒 instead of where the person is.
 - **SMS fallback**: no data but a text can get out? The SOS is also sent as one compact SMS to the control room's number (Settings → SMS fallback, or `-PsmsNumber=+91...`). An "Also send by SMS" button works too, even without the SMS permission.
@@ -99,6 +101,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 4. On A, send an SOS. On the Mesh tab you'll see `Connected to …` and `Got Critical SOS from …, passing it on`.
 5. The SOS appears on the dashboard within seconds. The detail shows the route `A → B → C` and a ✓ Verified sender badge.
 6. Click **Acknowledge** and type a message. C downloads it on its next sync (or tap **Sync now**) and passes it back, and A shows **Help is coming**.
+
+**Filming hops with phones side by side:** phones next to each other all connect directly, so a message takes 0 hops. In **Settings → Mesh → Demo chain position**, number the phones 1, 2, 3, 4: each one then only connects to the numbers next to it, so an SOS from phone 1 hops 1 → 2 → 3 → 4 (the Mesh tab shows the position, and the log shows skipped non-neighbours). Set it back to **Off** afterwards for the normal mesh.
 
 ## Demo mode (remote presentation)
 

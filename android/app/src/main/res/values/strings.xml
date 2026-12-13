@@ -114,6 +114,10 @@
     <string name="mesh_active_sub">Find and relay messages for nearby phones</string>
     <string name="relay_only_title">Relay-only mode</string>
     <string name="relay_only_sub">For demos: act as if this phone has no internet. It only passes messages on and never uploads.</string>
+    <string name="chain_title">Demo chain position</string>
+    <string name="chain_sub">For filming hops with phones side by side: number the phones 1, 2, 3, 4 and each one only connects to the numbers next to it, so an SOS hops along the line. Off = normal mesh (connect to everyone).</string>
+    <string name="chain_off">Off</string>
+    <string name="chain_status">Demo chain: position %1$d · links only to %2$s</string>
     <string name="security">Security</string>
     <string name="sec_signed">• Every SOS from this phone is signed with a key stored in the Android Keystore, so rescuers can see it was not altered on the way.</string>
     <string name="sec_key_saved">• Control-room key saved ✓ Fake \"help is coming\" messages are rejected.</string>

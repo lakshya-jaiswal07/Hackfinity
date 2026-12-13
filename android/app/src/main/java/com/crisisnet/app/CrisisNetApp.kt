@@ -37,7 +37,7 @@ class CrisisNetApp : Application() {
         super.onCreate()
         settings = Settings(this)
         repo = MeshRepository(AppDatabase.create(this).messages(), settings, DeviceKeys())
-        mesh = MeshManager(this, repo, scope)
+        mesh = MeshManager(this, repo, scope) { settings.chainPosition.value }
         gateway = Gateway(repo, settings, Api { settings.serverUrl.value })
         connectivity = Connectivity(this)
         locator = Locator(this)

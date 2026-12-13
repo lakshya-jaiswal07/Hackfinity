@@ -36,18 +36,26 @@ import java.util.concurrent.ConcurrentHashMap
  * whoever it finds, and gossips:
  *   1. on connect, both phones swap inventories and send each other what is missing;
  *   2. any new message is immediately pushed to all other connected neighbours.
+ *
+ * Demo chain mode ([chainPosition] > 0, see [ChainRules]) only lets a phone connect to the
+ * phones one place before and after it, so phones lying side by side still hop in a line.
  */
 class MeshManager(
     context: Context,
     private val repo: MeshRepository,
     private val scope: CoroutineScope,
+    /** This phone's demo chain position, 0 = off (read each time the mesh starts). */
+    private val chainPosition: () -> Int = { ChainRules.OFF },
 ) {
     private val client = Nearby.getConnectionsClient(context)
-    private val myName get() = repo.deviceId
+    @Volatile private var myPosition = ChainRules.OFF
+    /** The name we advertise and connect with: device id, plus "~<position>" in chain mode. */
+    private val myName get() = ChainRules.endpointName(repo.deviceId, myPosition)
 
     private val connected = ConcurrentHashMap<String, String>() // endpointId -> neighbour device id
     private val names = ConcurrentHashMap<String, String>()     // endpointId -> name while connecting
     private val requested = ConcurrentHashMap.newKeySet<String>()
+    private val skipped = ConcurrentHashMap.newKeySet<String>()  // logged once as "not my neighbour"
 
     private val _peers = MutableStateFlow<List<String>>(emptyList())
     /** Device ids of neighbours we are connected to right now. */
@@ -65,6 +73,7 @@ class MeshManager(
     fun start() {
         if (_running.value) return
         _running.value = true
+        myPosition = chainPosition()
         startAdvertising()
         startDiscovery()
         jobs = listOf(
@@ -82,7 +91,15 @@ class MeshManager(
                 }
             },
         )
-        note("Mesh started as $myName")
+        note(if (myPosition == ChainRules.OFF) "Mesh started as ${repo.deviceId}"
+             else "Mesh started as ${repo.deviceId}, chain position $myPosition")
+    }
+
+    /** Stops and starts again, e.g. after the chain position changed. No-op when the mesh is off. */
+    fun restart() {
+        if (!_running.value) return
+        stop()
+        start()
     }
 
     fun stop() {
@@ -91,7 +108,7 @@ class MeshManager(
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
-        connected.clear(); names.clear(); requested.clear()
+        connected.clear(); names.clear(); requested.clear(); skipped.clear()
         publishPeers()
         _running.value = false
         note("Mesh stopped")
@@ -113,8 +130,15 @@ class MeshManager(
 
     private val discovery = object : EndpointDiscoveryCallback() {
         override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
-            if (info.serviceId != SERVICE_ID || connected.containsKey(endpointId) || !requested.add(endpointId)) return
-            note("Found ${info.endpointName}, connecting…")
+            if (info.serviceId != SERVICE_ID || connected.containsKey(endpointId)) return
+            val (peer, position) = ChainRules.parse(info.endpointName)
+            if (peer == repo.deviceId) return // our own advertisement (seen on emulators): never connect to ourselves
+            if (!ChainRules.allowed(myPosition, position)) {
+                if (skipped.add(endpointId)) note("Skipping $peer (chain mode: not my neighbour)")
+                return
+            }
+            if (!requested.add(endpointId)) return
+            note("Found $peer, connecting…")
             client.requestConnection(myName, endpointId, lifecycle)
                 .addOnFailureListener { requested.remove(endpointId) } // usually: they connected to us first
         }
@@ -126,9 +150,15 @@ class MeshManager(
 
     private val lifecycle = object : ConnectionLifecycleCallback() {
         override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
-            // Emergency mesh: accept everyone. Nearby encrypts the link; message
-            // signatures (not the link) are what make content trustworthy.
-            names[endpointId] = info.endpointName
+            // Emergency mesh: accept everyone (except non-neighbours in demo chain mode).
+            // Nearby encrypts the link; message signatures (not the link) are what make
+            // content trustworthy.
+            val (peer, position) = ChainRules.parse(info.endpointName)
+            if (peer == repo.deviceId || !ChainRules.allowed(myPosition, position)) {
+                client.rejectConnection(endpointId)
+                return
+            }
+            names[endpointId] = peer
             client.acceptConnection(endpointId, payloads)
         }
 

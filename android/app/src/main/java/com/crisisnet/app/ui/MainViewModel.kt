@@ -41,6 +41,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val meshLog = app.mesh.log
     val online = app.connectivity.online
     val relayOnly = app.settings.relayOnly
+    val chainPosition = app.settings.chainPosition
     val serverUrl = app.settings.serverUrl
     val serverKey = app.settings.serverKey
     val serverEncKey = app.settings.serverEncKey
@@ -135,6 +136,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMesh(on: Boolean) = if (on) MeshService.start(app) else MeshService.stop(app)
     fun setRelayOnly(on: Boolean) = app.settings.setRelayOnly(on)
+    /** Demo chain position (0 = off). The mesh restarts so neighbours see the new position. */
+    fun setChainPosition(position: Int) {
+        if (position == app.settings.chainPosition.value) return
+        app.settings.setChainPosition(position)
+        app.mesh.restart()
+    }
     fun setServerUrl(url: String) {
         app.settings.setServerUrl(url)
         say(R.string.ev_server_saved)

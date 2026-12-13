@@ -31,6 +31,14 @@ class Settings(context: Context) {
         _relayOnly.value = on
     }
 
+    /** Demo chain position (0 = off): see mesh/ChainRules.kt. Lets phones side by side hop in a line. */
+    private val _chainPosition = MutableStateFlow(prefs.getInt("chain_position", 0))
+    val chainPosition: StateFlow<Int> = _chainPosition
+    fun setChainPosition(position: Int) {
+        prefs.edit { putInt("chain_position", position) }
+        _chainPosition.value = position
+    }
+
     /** The control room's public key: built into the app (-PserverKey) or cached the first time we are online. */
     private val _serverKey = MutableStateFlow(
         prefs.getString("server_key", null) ?: BuildConfig.BUILT_IN_SERVER_KEY.ifBlank { null })

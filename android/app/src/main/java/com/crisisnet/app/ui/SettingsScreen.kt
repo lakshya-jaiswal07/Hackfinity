@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -32,11 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crisisnet.app.R
+import com.crisisnet.app.mesh.ChainRules
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
     val serverUrl by vm.serverUrl.collectAsStateWithLifecycle()
     val relayOnly by vm.relayOnly.collectAsStateWithLifecycle()
+    val chainPosition by vm.chainPosition.collectAsStateWithLifecycle()
     val running by vm.meshRunning.collectAsStateWithLifecycle()
     val serverKey by vm.serverKey.collectAsStateWithLifecycle()
     val serverEncKey by vm.serverEncKey.collectAsStateWithLifecycle()
@@ -87,6 +90,17 @@ fun SettingsScreen(vm: MainViewModel, modifier: Modifier) {
         Section(stringResource(R.string.mesh)) {
             ToggleRow(stringResource(R.string.mesh_active), stringResource(R.string.mesh_active_sub), running) { vm.setMesh(it) }
             ToggleRow(stringResource(R.string.relay_only_title), stringResource(R.string.relay_only_sub), relayOnly) { vm.setRelayOnly(it) }
+            Text(stringResource(R.string.chain_title), Modifier.padding(top = 6.dp))
+            Text(stringResource(R.string.chain_sub), color = Palette.Muted, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                (0..ChainRules.MAX_POSITION).forEach { p ->
+                    FilterChip(
+                        selected = chainPosition == p,
+                        onClick = { vm.setChainPosition(p) },
+                        label = { Text(if (p == ChainRules.OFF) stringResource(R.string.chain_off) else "$p") },
+                    )
+                }
+            }
         }
 
         Section(stringResource(R.string.security)) {

@@ -104,6 +104,10 @@
     <string name="mesh_active_sub">पास के फ़ोन खोजें और उनके संदेश आगे भेजें</string>
     <string name="relay_only_title">सिर्फ़ रिले मोड</string>
     <string name="relay_only_sub">डेमो के लिए: ऐसे चलें जैसे इस फ़ोन में इंटरनेट नहीं है। यह सिर्फ़ संदेश आगे भेजता है, अपलोड नहीं करता।</string>
+    <string name="chain_title">डेमो चेन स्थिति</string>
+    <string name="chain_sub">पास-पास रखे फ़ोनों से हॉप दिखाने के लिए: फ़ोनों को 1, 2, 3, 4 नंबर दें। हर फ़ोन सिर्फ़ अपने अगले-पिछले नंबर से जुड़ता है, इसलिए SOS लाइन में आगे बढ़ता है। बंद = सामान्य मेश (सबसे जुड़ें)।</string>
+    <string name="chain_off">बंद</string>
+    <string name="chain_status">डेमो चेन: स्थिति %1$d · सिर्फ़ %2$s से जुड़ता है</string>
     <string name="security">सुरक्षा</string>
     <string name="sec_signed">• इस फ़ोन का हर SOS, Android Keystore में रखी चाबी से हस्ताक्षरित होता है, ताकि बचाव दल देख सके कि रास्ते में कुछ बदला नहीं गया।</string>
     <string name="sec_key_saved">• कंट्रोल रूम की चाबी सेव है ✓ नकली \"मदद आ रही है\" संदेश रोक दिए जाते हैं।</string>

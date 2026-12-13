@@ -35,6 +35,7 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
     val running by vm.meshRunning.collectAsStateWithLifecycle()
     val online by vm.online.collectAsStateWithLifecycle()
     val relayOnly by vm.relayOnly.collectAsStateWithLifecycle()
+    val chainPosition by vm.chainPosition.collectAsStateWithLifecycle()
     val lastSync by vm.lastSync.collectAsStateWithLifecycle()
     val log by vm.meshLog.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
@@ -53,6 +54,10 @@ fun MeshScreen(vm: MainViewModel, modifier: Modifier) {
                     color = if (peers.isEmpty()) Palette.Muted else Palette.Ok,
                 )
                 Text(stringResource(R.string.carrying, carried.size, carried.count { it.delivered }, live.count { it.kind == "ACK" }))
+                if (chainPosition > 0) {
+                    val neighbours = listOf(chainPosition - 1, chainPosition + 1).filter { it >= 1 }.joinToString(" & ")
+                    Text(stringResource(R.string.chain_status, chainPosition, neighbours), color = Palette.High, fontSize = 13.sp)
+                }
                 Text(stringResource(R.string.tip_airplane), color = Palette.Muted, fontSize = 12.sp)
             }
         }
